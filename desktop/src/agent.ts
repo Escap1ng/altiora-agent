@@ -219,6 +219,12 @@ export class AgentService {
         estimator,
         compaction: config.compaction,
         hooks: config.hooks,
+        checkpoints: {
+          directory: AgentService.directoryFor(this.options),
+          sessionId: this.session.id,
+          workspace: this.options.cwd,
+          platform: process.platform,
+        },
         contextWindow,
         reserveOutputTokens: config.reserveOutputTokens,
         confirm: (request) => this.askConfirm(request),

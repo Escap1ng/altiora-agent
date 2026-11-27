@@ -73,7 +73,7 @@ The log is the only source of truth. Model context is rebuilt from it every turn
 
 ## Status
 
-Current release: **0.3.0** on npm. The repository implements M0–M10 plus a schedules module and a redesigned desktop UI; the next scope is M11–M13.
+Current release: **0.3.0** on GitHub; M11 checkpointing is implemented but unreleased. The repository implements M0–M11 plus a schedules module and a redesigned desktop UI; the next scope is M12–M13.
 
 Shipped:
 
@@ -83,6 +83,7 @@ Shipped:
 - MCP (M9): a zero-dependency stdio client that discovers external tools, exposes them as `mcp_<server>_<tool>` under the same permission rules, and isolates server failures.
 - Doctor and skills (M10a): `altiora doctor` checks node, config, api key, provider reachability and storage with text or JSON output; Markdown skills load from the user config and `.altiora/skills`, list their name and description in the system prompt, and load bodies on demand through a read-only `skill` tool.
 - Harness spec, hooks and fingerprints (M10b): sessions record the tool set and a canonical config fingerprint, turns carry an input fingerprint, and hooks declared in trusted config run around allowed tool calls with a timeout and write their outcomes to the session log.
+- Checkpointing (M11, unreleased): before a mutating tool runs, the files it declares are copied into the session directory; `sessions rewind` and `/rewind` restore them and truncate the log to that call. Shell side effects are not captured.
 - Desktop UI refresh: Simplified Chinese by default with English in Settings, a bilingual home screen whose composer sinks on the first send, a docked progress panel (plan, working files, skills), a workspace list with folder open/close animation, session titles derived from the log, and runtime permission-mode switching.
 - `altiora-agent@0.3.0` is published on npm; the command is `altiora`.
 
@@ -91,7 +92,9 @@ Verification: `npm test` runs the unit tests plus end-to-end tests against a moc
 Known limits:
 
 - The installer is unsigned, so SmartScreen warns on first run.
-- Checkpointing and `/rewind` are not implemented yet; they are M11. The MCP client is tools-only: resources, prompts, sampling and HTTP/SSE transports are out of scope.- Only the OpenAI-compatible provider is implemented; native Anthropic and Gemini adapters are not.
+- Checkpointing only restores files that mutating tools declare inside the workspace; shell side effects of `bash` and changes made by hooks are not undone. Checkpoints are capped at 50 per session, oldest first, and live under the session directory.
+- `altiora-agent@0.3.0` is tagged on GitHub but not yet published to npm; 0.2.0 remains the latest npm package.
+- The MCP client is tools-only: resources, prompts, sampling and HTTP/SSE transports are out of scope.- Only the OpenAI-compatible provider is implemented; native Anthropic and Gemini adapters are not.
 - The desktop app targets Windows today, and there is no browser UI.
 - The desktop UI is localized (Chinese and English); CLI output stays English by convention.
 - Scheduled tasks run unattended, so a write without a matching `--allow` rule is denied rather than queued for approval.
@@ -147,6 +150,15 @@ altiora sessions show <id>
 altiora run "keep going" --resume <id>
 altiora run "try another approach" --fork <id>
 ```
+
+Before every mutating tool call the harness copies the files that tool declares into the session directory, at most 50 checkpoints per session with the oldest pruned. Rewinding restores those files, removes files the call created, and truncates the log to before that call so resume sees the restored state:
+
+```sh
+altiora sessions rewind <id>
+altiora sessions rewind <id> --to 3
+```
+
+Only declared files inside the workspace are covered; shell side effects of `bash` and changes made by hooks are not undone. `/rewind [seq]` in chat runs the same restore and refreshes the in-memory history.
 
 For scripts, `--output-format json` prints one result object and `--output-format stream-json` prints NDJSON events (`system`, `assistant`, `user`, `result`) with a stable `session_id`.
 
@@ -297,13 +309,12 @@ The detailed plan, acceptance criteria and deferred items live in [docs/PLAN.md]
 
 | Milestone | Target | Scope |
 |---|---|---|
-| M11 | CLI 0.4.0 | Checkpointing and `/rewind` over the resources a tool declares |
 | M12 | CLI 0.5.0 | Native Anthropic adapter, capability matrix, `altiora models`, mid-session model switching |
 | M13 | desktop 0.3.0 | Session rename/pin/delete, workspace history, editable skills and connections panels, usage view |
 
 The order is deliberate: MCP added the largest pool of external tools, M10 turned the harness itself into versioned data that sessions can be compared against, and M11 adds the safety net for file writes. Pointer-based compaction is deferred until summary-based compaction shows measured context loss.
 
-Delivered ahead of the roadmap: the M9 MCP stdio client, the M10a/M10b doctor, skills, hooks, harness spec and fingerprints, session search and sort in the sidebar, and the schedules module.
+Delivered: M9 MCP, M10a/M10b doctor, skills, hooks and harness fingerprints, M11 checkpointing (unreleased), session search and sort in the sidebar, and the schedules module.
 
 ### Explicit non-goals
 

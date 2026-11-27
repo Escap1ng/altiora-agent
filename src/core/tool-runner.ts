@@ -1,6 +1,7 @@
 import type { PermissionEngine } from "../permissions/engine.ts";
 import type { HookConfig, HookEvent } from "../config/schema.ts";
 import { runHooks } from "../hooks/runner.ts";
+import { snapshotResources, type CheckpointOptions } from "../session/checkpoints.ts";
 import type { SessionLog } from "../session/log.ts";
 import type { ToolContext, ToolRegistry } from "../tools/registry.ts";
 import { HarnessError } from "./errors.ts";
@@ -18,6 +19,7 @@ export interface ToolRunnerOptions {
   registry: ToolRegistry;
   permissions: PermissionEngine;
   hooks?: HookConfig[];
+  checkpoints?: CheckpointOptions;
   confirm?: (request: { tool: string; resources: string[]; reason: string }) => Promise<boolean>;
   log?: SessionLog;
   onEvent?: (event: RunEvent) => void;
@@ -136,9 +138,27 @@ export async function runTool(
     }
   };
 
+  if (options.checkpoints !== undefined && definition.readOnly !== true) {
+    try {
+      const manifest = await snapshotResources(
+        resources,
+        { callId: call.id, tool: call.name, step },
+        options.checkpoints,
+      );
+      options.log?.append({
+        t: "checkpoint",
+        callId: call.id,
+        tool: call.name,
+        seq: manifest.seq,
+        paths: manifest.entries.map((entry) => entry.path),
+      });
+    } catch (error) {
+      return fail(`checkpoint failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
   await runPhase("pre_tool_use");
   if (context.signal.aborted) return fail("not executed: run aborted");
-
   const started = Date.now();
   let outcome: ToolOutcome;
   try {

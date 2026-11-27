@@ -73,7 +73,7 @@ Altiora 让模型在真实工作目录中运行：流式推进一轮对话、执
 
 ## 状态
 
-当前发布：**0.3.0** 已在 npm 上。仓库已实现 M0–M10，外加定时计划模块与改版后的桌面界面；下一阶段范围是 M11–M13。
+当前发布：**0.3.0** 已在 GitHub 上；M11 检查点已实现但未发布。仓库已实现 M0–M11，外加定时计划模块与改版后的桌面界面；下一阶段范围是 M12–M13。
 
 已交付：
 
@@ -83,6 +83,7 @@ Altiora 让模型在真实工作目录中运行：流式推进一轮对话、执
 - MCP（M9）：零依赖 stdio 客户端，发现外部工具并以 `mcp_<server>_<tool>` 暴露，走同一套权限规则，服务故障相互隔离。
 - 诊断与技能（M10a）：`altiora doctor` 检查 node、配置、API key、provider 可达性与存储，支持文本或 JSON 输出；Markdown 技能从用户配置目录与 `.altiora/skills` 加载，把名称与描述列入系统提示，正文通过只读的 `skill` 工具按需读取。
 - harness 规格、hooks 与指纹（M10b）：会话记录工具集与配置指纹，每轮记录输入指纹；受信配置中声明的 hooks 在允许的工具调用前后执行，带超时，结果写入会话日志。
+- 检查点（M11，未发布）：变更类工具执行前，把它声明的文件复制进会话目录；`sessions rewind` 与 `/rewind` 还原文件并把日志截断到该调用之前。shell 副作用不在此列。
 - 桌面界面改版：默认简体中文、英文收在设置中，双语首页且输入舱在首次发送后下沉，常驻进度面板（计划、工作文件、技能），带文件夹开合动画的工作区列表，从日志派生的会话标题，以及运行时权限模式切换。
 - `altiora-agent@0.3.0` 已发布到 npm，命令名为 `altiora`。
 
@@ -91,7 +92,9 @@ Altiora 让模型在真实工作目录中运行：流式推进一轮对话、执
 已知限制：
 
 - 安装包未签名，首次运行会触发 SmartScreen 提示。
-- 检查点与 `/rewind` 尚未实现，属于 M11。MCP 客户端仅覆盖工具能力：resources、prompts、sampling 与 HTTP/SSE 传输不在范围内。
+- 检查点只还原变更类工具在工作区内声明的文件；`bash` 的 shell 副作用与 hooks 造成的改动不会撤销。每个会话最多保留 50 个检查点，超出按最旧优先清理，存放在会话目录下。
+- `altiora-agent@0.3.0` 已在 GitHub 打 tag，但尚未发布到 npm；npm 上最新仍是 0.2.0。
+- MCP 客户端仅覆盖工具能力：resources、prompts、sampling 与 HTTP/SSE 传输不在范围内。
 - 仅实现 OpenAI 兼容 provider，原生 Anthropic 与 Gemini 适配器尚未提供。
 - 桌面应用目前面向 Windows，没有浏览器界面。
 - 桌面界面已本地化（中文与英文）；按约定 CLI 输出保持英文。
@@ -148,6 +151,15 @@ altiora sessions show <id>
 altiora run "keep going" --resume <id>
 altiora run "try another approach" --fork <id>
 ```
+
+每个变更类工具执行前，harness 会把该工具声明的文件复制进会话目录，每个会话最多 50 个检查点，超出按最旧优先清理。回退会还原这些文件、删除该调用新建的文件，并把日志截断到该调用之前，恢复后的会话看到的是还原后的状态：
+
+```sh
+altiora sessions rewind <id>
+altiora sessions rewind <id> --to 3
+```
+
+只覆盖工作区内被声明的文件；`bash` 的 shell 副作用与 hooks 的改动不会撤销。聊天中的 `/rewind [seq]` 执行同样的还原并刷新内存中的历史。
 
 面向脚本时，`--output-format json` 打印单个结果对象，`--output-format stream-json` 打印 NDJSON 事件（`system`、`assistant`、`user`、`result`），并带稳定的 `session_id`。
 
@@ -300,13 +312,12 @@ cd desktop && npm run typecheck && npm test
 
 | 里程碑 | 目标版本 | 范围 |
 |---|---|---|
-| M11 | CLI 0.4.0 | 基于工具声明资源的检查点与 `/rewind` |
 | M12 | CLI 0.5.0 | 原生 Anthropic 适配器、能力矩阵、`altiora models`、会话中切换模型 |
 | M13 | desktop 0.3.0 | 会话重命名/置顶/删除、工作区历史、可编辑的技能与连接面板、用量视图 |
 
 顺序是刻意的：MCP 带来最大的外部工具池，M10 把 harness 自身变成可比对的版本化数据，M11 为文件写入补上安全网。指针式压缩推迟到基于摘要的压缩出现实测上下文丢失之后再做。
 
-提前于路线图交付：M9 MCP stdio 客户端、M10a/M10b 的诊断、技能、hooks、规格与指纹、侧栏会话搜索与排序，以及定时计划模块。
+已交付：M9 MCP、M10a/M10b 的诊断、技能、hooks 与 harness 指纹、M11 检查点（未发布）、侧栏会话搜索与排序，以及定时计划模块。
 
 ### 明确的非目标
 

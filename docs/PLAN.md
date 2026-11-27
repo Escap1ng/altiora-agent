@@ -15,7 +15,7 @@ All checks were run locally on Windows with Node v24.18.1; CI runs the same gate
 | `altiora-agent` on npm | 0.3.0 |
 | Git tag | `v0.3.0` on the release commit |
 
-M0-M10 are implemented. 0.3.0 adds M10a (doctor, skills) and M10b (harness spec, hooks, input fingerprints), plus kernel hardening: aborts now stop the rest of a tool batch and record `aborted`, and compaction re-arms within a turn when the context regrows.
+M0-M10 are implemented. 0.3.0 adds M10a (doctor, skills) and M10b (harness spec, hooks, input fingerprints), plus kernel hardening: aborts now stop the rest of a tool batch and record `aborted`, and compaction re-arms within a turn when the context regrows. M11 checkpointing is implemented after 0.3.0 and remains unreleased.
 
 ## 1. Verified state (2026-08-30, historical)
 
@@ -65,6 +65,13 @@ M9 has a head start: the `mcpServers` config schema, cross-layer merge and valid
 - Doctor and skills (M10a): `altiora doctor` checks node, config and project-config trust, api key, provider `/models`, workspace and session storage with `--output-format json` (`src/cli/doctor.ts`). Markdown skills load from the user config `skills` directory and `.altiora/skills`, project overrides user, frontmatter or filename/first-line names, `@import` expansion under the AGENTS.md containment rules, a 20k cap, a system-prompt catalog and an on-demand read-only `skill` tool (`src/skills/skills.ts`, `src/tools/skill.ts`). E2e asserts the catalog reaches the model context.
 - Verification: 253 root tests, 5 desktop tests, lint/typecheck/build green; doctor smoke run and clean-directory `npx` install smoke for 0.3.0.
 
+### Implemented after 0.3.0 (M11, unreleased; target CLI 0.4.0)
+
+- Checkpoints use the resources tools already declare. Before a mutating call, every declared path that is absolute and inside the workspace is copied into `<sessionDir>/<id>.checkpoints/<seq>/` with a manifest; absent paths are recorded as `existed: false` so rewind deletes them. Non-path declarations (the `bash` command string) still write a manifest and a `checkpoint` record but carry no files. Storage is capped at 50 checkpoints per session, pruned oldest-first, and never leaves the session directory (`src/session/checkpoints.ts`).
+- `altiora sessions rewind <id> [--to <seq>] [--json]` and chat `/rewind [seq]` restore the manifest, remove files the call created, truncate the log before that call's `tool/call` record, and drop the target and later checkpoints. A resumed session therefore sees the restored files and history.
+- A snapshot failure (for example an unwritable checkpoint directory) fails the call before execution instead of running un-undoable work.
+- Verification: unit tests cover restore, deletion, outside-workspace declarations, prune order, log truncation, missing checkpoints and snapshot failure; a runTool integration test checks the `checkpoint` record and file restore; an e2e run performs write, bash and write again, then three rewinds (bash checkpoint included) and asserts the final log has no tool records. 263 root tests and 5 desktop tests pass with lint, typecheck and build green.
+
 ## 2. Roadmap
 
 Order stays MCP -> harness introspection -> checkpointing, but each milestone is smaller, has explicit acceptance criteria, and 10b depends on 10a rather than on all of M10.
@@ -109,7 +116,7 @@ Scope:
 
 Acceptance criteria: spec round-trips through resume/fork/replay; hook failure modes (timeout, non-zero exit) are tested and logged; fingerprints stable across replay.
 
-### M11 - checkpointing and /rewind (CLI 0.4.0)
+### M11 - checkpointing and /rewind (implemented, unreleased; target CLI 0.4.0)
 
 Scope:
 

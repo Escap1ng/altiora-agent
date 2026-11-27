@@ -8,6 +8,8 @@ import { toHarnessError } from "../core/errors.ts";
 import { runAgent, type RunEvent } from "../core/loop.ts";
 import type { Message } from "../core/types.ts";
 import { fetchModelLimits } from "../providers/models.ts";
+import { rewindSession } from "../session/checkpoints.ts";
+import { deriveMessages } from "../session/derive.ts";
 import { computeStats } from "../session/stats.ts";
 import { fingerprintConfig } from "../session/spec.ts";
 import { buildRuntime, prepareSession, type SessionSetup } from "./runtime.ts";
@@ -118,6 +120,7 @@ export async function chatCommand(argv: string[], io: ChatIo): Promise<number> {
         "/new start a fresh session\n" +
           "/stats show session usage and context\n" +
           "/compress summarize the conversation history\n" +
+          "/rewind [seq] restore files and truncate the session to a checkpoint\n" +
           "/model [name] show or switch the model\n" +
           "/exit quit\n" +
           "anything else runs a turn\n",
@@ -164,6 +167,31 @@ export async function chatCommand(argv: string[], io: ChatIo): Promise<number> {
         io.stderr.write(`${toHarnessError(error, "provider").message}\n`);
       } finally {
         active = undefined;
+      }
+      continue;
+    }
+    if (input === "/rewind" || input.startsWith("/rewind ")) {
+      const raw = input.slice("/rewind".length).trim();
+      const to = raw === "" ? undefined : Number(raw);
+      if (raw !== "" && (!Number.isInteger(to) || (to as number) <= 0)) {
+        io.stderr.write(`/rewind expects a positive checkpoint number, got ${raw}\n`);
+        continue;
+      }
+      try {
+        const result = await rewindSession({
+          directory: sessionDirectory,
+          sessionId: session.id,
+          to: to as number | undefined,
+        });
+        const records = session.log.records();
+        history = deriveMessages(records).messages;
+        turn = records.filter((record) => record.t === "turn/start").length + 1;
+        io.stdout.write(
+          `rewound to checkpoint ${result.seq}: restored ${result.restored.length}, removed ${result.removed.length}, ` +
+            `dropped ${result.droppedRecords} records\n`,
+        );
+      } catch (error) {
+        io.stderr.write(`${(error as Error).message}\n`);
       }
       continue;
     }
@@ -227,6 +255,12 @@ export async function chatCommand(argv: string[], io: ChatIo): Promise<number> {
         estimator,
         compaction: config.compaction,
         hooks: config.hooks,
+        checkpoints: {
+          directory: sessionDirectory,
+          sessionId: session.id,
+          workspace: io.cwd,
+          platform: process.platform,
+        },
         contextWindow: activeWindow,
         reserveOutputTokens: config.reserveOutputTokens,
         confirm,

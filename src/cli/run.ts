@@ -116,6 +116,12 @@ export async function runCommand(argv: string[], io: RunIo): Promise<number> {
   }
 
   const controller = new AbortController();
+  const checkpoints = {
+    directory: sessionDir,
+    sessionId: session.id,
+    workspace: io.cwd,
+    platform: process.platform,
+  };
 
   const runSubagent = async (prompt: string): Promise<{ text: string; isError: boolean }> => {
     const result = await runAgent(prompt, {
@@ -184,6 +190,7 @@ export async function runCommand(argv: string[], io: RunIo): Promise<number> {
       estimator,
       compaction: config.compaction,
       hooks: config.hooks,
+      checkpoints,
       contextWindow: contextWindow,
       reserveOutputTokens: config.reserveOutputTokens,
       runSubagent,

@@ -75,6 +75,12 @@ export async function runScheduleEntry(entry: ScheduleEntry, options: SchedulerO
       estimator,
       compaction: config.compaction,
       hooks: config.hooks,
+      checkpoints: {
+        directory,
+        sessionId: session.id,
+        workspace: entry.cwd,
+        platform: process.platform,
+      },
       contextWindow,
       reserveOutputTokens: config.reserveOutputTokens,
       runSubagent: async (prompt) => {

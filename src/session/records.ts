@@ -48,6 +48,13 @@ export type Rec =
       durationMs: number;
     })
   | (Base & {
+      t: "checkpoint";
+      callId: string;
+      tool: string;
+      seq: number;
+      paths: string[];
+    })
+  | (Base & {
       t: "hook";
       callId: string;
       tool: string;
@@ -82,6 +89,7 @@ const KNOWN_TYPES: ReadonlySet<string> = new Set([
   "tool/call",
   "permission",
   "tool/result",
+  "checkpoint",
   "hook",
   "step/end",
   "compaction",

@@ -130,6 +130,71 @@ test("injects the skill catalog into the system prompt", async () => {
   }
 });
 
+test("rewinds files and truncates the session log across checkpoints", async () => {
+  const cwd = await workspace();
+  const server = await startMockServer((_request, index) => {
+    if (index === 0) return { chunks: sseChunks([toolCall("call_a", "write", { path: "a.txt", content: "A" })]) };
+    if (index === 1) {
+      return { chunks: sseChunks([toolCall("call_bash", "bash", { command: 'node -e "console.log(1)"' })]) };
+    }
+    if (index === 2) return { chunks: sseChunks([toolCall("call_b", "write", { path: "b.txt", content: "B" })]) };
+    return { chunks: sseChunks([{ choices: [{ delta: { content: "done" }, finish_reason: "stop" }] }]) };
+  });
+
+  try {
+    const run = await runCli(
+      [
+        "run",
+        "make files",
+        "--base-url",
+        server.url,
+        "--model",
+        "test-model",
+        "--allow",
+        "write",
+        "--allow",
+        "bash",
+        "--output-format",
+        "json",
+      ],
+      { cwd, env: envFor(cwd) },
+    );
+    assert.equal(run.code, 0);
+    const summary = JSON.parse(run.stdout.trim().split("\n").at(-1) ?? "{}") as { session_id?: string };
+    const id = summary.session_id ?? "";
+    assert.match(id, /^s_/);
+    assert.equal(await readFile(join(cwd, "a.txt"), "utf8"), "A");
+    assert.equal(await readFile(join(cwd, "b.txt"), "utf8"), "B");
+
+    await writeFile(join(cwd, "a.txt"), "edited", "utf8");
+
+    const first = await runCli(["sessions", "rewind", id], { cwd, env: envFor(cwd) });
+    assert.equal(first.code, 0);
+    assert.match(first.stdout, /to checkpoint 3/);
+    assert.equal(existsSync(join(cwd, "b.txt")), false);
+    assert.equal(await readFile(join(cwd, "a.txt"), "utf8"), "edited");
+
+    const second = await runCli(["sessions", "rewind", id], { cwd, env: envFor(cwd) });
+    assert.equal(second.code, 0);
+    assert.match(second.stdout, /to checkpoint 2/);
+    assert.equal(await readFile(join(cwd, "a.txt"), "utf8"), "edited");
+
+    const third = await runCli(["sessions", "rewind", id], { cwd, env: envFor(cwd) });
+    assert.equal(third.code, 0);
+    assert.match(third.stdout, /to checkpoint 1/);
+    assert.equal(existsSync(join(cwd, "a.txt")), false);
+
+    const shown = await runCli(["sessions", "show", id, "--json"], { cwd, env: envFor(cwd) });
+    assert.equal(shown.code, 0);
+    const records = JSON.parse(shown.stdout) as { t: string }[];
+    assert.equal(records.some((record) => record.t === "tool/call"), false);
+    assert.equal(records.some((record) => record.t === "tool/result"), false);
+    assert.equal(records.some((record) => record.t === "assistant/attempt"), true);
+  } finally {
+    await server.close();
+  }
+});
+
 test("runs tools across steps and feeds results back", async () => {  const cwd = await workspace();
   const server = await startMockServer((_request, index) => {
     if (index === 0) {

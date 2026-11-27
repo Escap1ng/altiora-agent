@@ -30,6 +30,7 @@ Commands:
   run <prompt>          Run a headless agent turn
   chat                  Start an interactive session
   sessions list|show    Inspect saved sessions
+  sessions rewind       Restore files and truncate a session log
   schedule ...          Manage scheduled tasks (list/add/remove/enable/disable/run-now/watch)
   config path|get|set   Inspect or change configuration
   doctor                Check node, config, api key, provider, storage
