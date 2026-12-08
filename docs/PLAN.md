@@ -2,6 +2,18 @@
 
 Updated: 2026-11-27 (third revision; second 2026-11-14). This document records the verified project state, the kernel design optimizations, the expanded roadmap (M9-M13) and the desktop frontend redesign. It replaces the roadmap table formerly kept only in the README.
 
+### Implemented in the 2026-12-07 revision (MA-MD, unreleased)
+
+Kernel: two-layer context recovery (`src/core/masking.ts`, `compaction-gate.ts`) masks old successful read-only tool outputs at 0.6 of the window before falling back to LLM summaries, records `context/mask` in the JSONL log for exact replay, and adds a read-only `grep_history` tool over session and sidecar logs. Summaries rebuild their input from the unmasked log and accept a previous summary.
+
+Model routing and subagents: `models`/`routing` config resolves main, compaction, subagent, explore, planner and executor profiles (`src/config/profiles.ts`); `src/core/subagent.ts` replaces the four duplicated runners with typed `general`/`explore` agents, sidecar logs and a shared checkpoint root; task calls run through `src/util/pool.ts` up to `subagents.maxConcurrency`, with `subagent-start/event/end` events.
+
+Planner-executor: opt-in `strategy: "plan-execute"` (CLI `--strategy`) plans with the planner model, executes steps with the executor model, persists `plan` records, revises on reported deviation and falls back to direct mode when planning output is unusable.
+
+Desktop: `nav-rail | session-pane | main | task-monitor` layout; pane with pinned session groups; task monitor (environment, subagents, plan, outputs) on Ctrl+Shift+S with one-way exclusion; default serif 17px body with a sans option in settings; fullscreen retracts rail and pane with edge hover reveal. `desktop/scripts/ui-smoke.mjs` asserts layout, tokens, shortcuts, font stacks and fullscreen retraction and runs in CI.
+
+Verification on 2026-12-07: root `npm test` 317/317, desktop 5/5, `npm run lint`, `npm run typecheck`, `npm run build` and `npm run test:ui` pass locally on Windows.
+
 ## 0. Verified state (2026-11-27)
 
 All checks were run locally on Windows with Node v24.18.1; CI runs the same gates on ubuntu, macOS and Windows.

@@ -10,7 +10,7 @@
 
 <p align="center"><em>ad altiora</em> — toward higher things.</p>
 
-<p align="center">A headless-first coding agent harness with a CLI and a Windows desktop app.</p>
+<p align="center">A full agent at work on your machine — code, commands, research and 3D modeling — with a CLI and a Windows desktop app.</p>
 
 <p align="center">
   <a href="https://www.npmjs.com/package/altiora-agent"><img src="https://img.shields.io/npm/v/altiora-agent?style=flat-square&labelColor=111216&color=16a36a" alt="npm version"></a>
@@ -35,7 +35,7 @@
 
 ---
 
-Altiora runs a model against a real working directory: it streams a turn, executes tools, enforces permissions, and records everything in an append-only session log that can be resumed, forked, or replayed.
+Altiora puts a full agent to work on a real working directory: it writes code, runs commands, researches primary sources and builds 3D models, with every tool call under enforced permissions and recorded in an append-only session log that can be resumed, forked, rewound or replayed.
 
 ## Design
 
@@ -85,7 +85,7 @@ Shipped:
 - Harness spec, hooks and fingerprints (M10b): sessions record the tool set and a canonical config fingerprint, turns carry an input fingerprint, and hooks declared in trusted config run around allowed tool calls with a timeout and write their outcomes to the session log.
 - Checkpointing (M11, unreleased): before a mutating tool runs, the files it declares are copied into the session directory; `sessions rewind` and `/rewind` restore them and truncate the log to that call. Shell side effects are not captured.
 - Desktop UI refresh: Simplified Chinese by default with English in Settings, a bilingual home screen whose composer sinks on the first send, a docked progress panel (plan, working files, skills), a workspace list with folder open/close animation, session titles derived from the log, and runtime permission-mode switching.
-- `altiora-agent@0.3.0` is published on npm; the command is `altiora`.
+- The npm package is `altiora-agent` and the command is `altiora`.
 
 Verification: `npm test` runs the unit tests plus end-to-end tests against a mock OpenAI-compatible server, and `npm run lint`, `npm run typecheck` and `npm run build` gate the tree. The desktop package has its own tests for the agent service, and the NSIS installer has been installed and uninstalled silently on Windows. CI runs both packages on ubuntu, macOS and Windows across Node 22 and 24, including the desktop build, typecheck and tests.
 
@@ -94,7 +94,8 @@ Known limits:
 - The installer is unsigned, so SmartScreen warns on first run.
 - Checkpointing only restores files that mutating tools declare inside the workspace; shell side effects of `bash` and changes made by hooks are not undone. Checkpoints are capped at 50 per session, oldest first, and live under the session directory.
 - `altiora-agent@0.3.0` is tagged on GitHub but not yet published to npm; 0.2.0 remains the latest npm package.
-- The MCP client is tools-only: resources, prompts, sampling and HTTP/SSE transports are out of scope.- Only the OpenAI-compatible provider is implemented; native Anthropic and Gemini adapters are not.
+- The MCP client is tools-only: resources, prompts, sampling and HTTP/SSE transports are out of scope.
+- Only the OpenAI-compatible provider is implemented; native Anthropic and Gemini adapters are not.
 - The desktop app targets Windows today, and there is no browser UI.
 - The desktop UI is localized (Chinese and English); CLI output stays English by convention.
 - Scheduled tasks run unattended, so a write without a matching `--allow` rule is denied rather than queued for approval.
@@ -233,6 +234,7 @@ Hooks run before or after an allowed tool call. Declare them in the user config 
 
 The window opens on a bilingual home screen: a centered welcome line with the composer beneath it, which sinks to the bottom once the first turn starts. Each turn renders as a timeline with a live timer, collapsible reasoning, one row per tool call, and the answer as Markdown.
 
+- **Work modes**: a picker at the top of the sidebar switches General (code, commands, file edits), Research (verify primary sources) and 3D (auto-generate and iterate 3D models; a dedicated prompt set is planned). The choice persists locally and only changes the per-run system prompt.
 - **Sidebar**: new task, Skills and Connections entries, a Schedules manager, and a workspace list whose group row animates between a closed and an open folder. Session titles come from the first user message in the log; search filters them and the sort control toggles between recent and name.
 - **Progress panel**: a docked column with plan, working files and skills cards. Result files are collected only after a write succeeds, and history replay rebuilds the plan, the file list and the used-tool chips.
 - **Composer**: permission-mode chip cycles `default / plan / unattended` at runtime, and the model chip shows the active model and its context window.

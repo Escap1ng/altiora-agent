@@ -51,3 +51,18 @@ jobs:
         working-directory: desktop
       - run: npm test
         working-directory: desktop
+
+  desktop-ui:
+    name: desktop ui smoke
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+        working-directory: desktop
+      - run: npm run test:ui
+        working-directory: desktop
