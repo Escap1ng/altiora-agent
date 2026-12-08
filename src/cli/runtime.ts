@@ -2,10 +2,12 @@ import { randomBytes } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadConfig } from "../config/load.ts";
-import { loadMemory } from "../config/memory.ts";
+import { loadMemory, type MemoryResult } from "../config/memory.ts";
 import { resolveAppPaths } from "../config/paths.ts";
+import { MODEL_ROLES, resolveProfiles, type ModelRole, type ResolvedProfile } from "../config/profiles.ts";
 import { FALLBACK_CONTEXT_WINDOW, type Config, type PermissionMode, type PermissionRule } from "../config/schema.ts";
 import { buildSystemPrompt } from "../core/context.ts";
+import { buildSubagentTypes, type SubagentType } from "../core/subagent.ts";
 import { TokenEstimator } from "../core/tokens.ts";
 import type { Message } from "../core/types.ts";
 import { createPermissionEngine, type PermissionEngine } from "../permissions/engine.ts";
@@ -29,14 +31,26 @@ export interface RuntimeIo {
   version: string;
 }
 
+export interface ResolvedModel {
+  name: string;
+  provider: OpenAiCompatProvider;
+  model: string;
+  contextWindow: number;
+  temperature?: number;
+  maxOutputTokens?: number;
+}
+
 export interface Runtime {
   config: Config;
   mode: PermissionMode;
   provider: OpenAiCompatProvider;
+  resolvedModels: Record<ModelRole, ResolvedModel>;
+  subagentTypes: Map<string, SubagentType>;
   registry: ToolRegistry;
   subagentRegistry: ToolRegistry;
   permissions: PermissionEngine;
   systemPrompt: string;
+  memory: MemoryResult;
   estimator: TokenEstimator;
   contextWindow: number;
   contextWindowSource: "config" | "models" | "fallback";
@@ -70,6 +84,13 @@ export async function buildRuntime(io: RuntimeIo, values: Record<string, unknown
     overrides.maxOutputTokens = Number(values["max-output-tokens"]);
   }
   if (typeof values["max-steps"] === "string") overrides.maxSteps = Number(values["max-steps"]);
+  if (typeof values.strategy === "string") {
+    if (values.strategy !== "direct" && values.strategy !== "plan-execute") {
+      io.stderr.write(`unknown strategy: ${values.strategy}\n`);
+      return { ok: false, code: 2 };
+    }
+    overrides.strategy = values.strategy;
+  }
   if (typeof values["context-window"] === "string") {
     const raw = values["context-window"];
     if (raw === "auto") {
@@ -108,6 +129,12 @@ export async function buildRuntime(io: RuntimeIo, values: Record<string, unknown
     return { ok: false, code: 1 };
   }
 
+  const profileResolution = resolveProfiles(config, io.env);
+  if (!profileResolution.ok) {
+    io.stderr.write(`${profileResolution.error}\n`);
+    return { ok: false, code: 1 };
+  }
+
   let contextWindow: number;
   let contextWindowSource: Runtime["contextWindowSource"];
   let modelLimits: ModelLimits | undefined;
@@ -139,7 +166,8 @@ export async function buildRuntime(io: RuntimeIo, values: Record<string, unknown
     rules.push(parseRuleString(rule, "deny", `cli-deny-${index}`));
   }
 
-  const allTools = defaultTools();
+  const subagentTypes = buildSubagentTypes(config.subagents.types);
+  const allTools = defaultTools(subagentTypes);
   const appPaths = resolveAppPaths(io.env);
   const skills = discoverSkills({
     cwd: io.cwd,
@@ -163,7 +191,41 @@ export async function buildRuntime(io: RuntimeIo, values: Record<string, unknown
   const registry = createRegistry(allTools);
   const subagentRegistry = createRegistry(allTools.filter((tool) => tool.name !== "task"));
   const permissions = createPermissionEngine({ mode, rules, cwd: io.cwd, platform: process.platform });
-  const provider = new OpenAiCompatProvider({ baseUrl: config.baseUrl, apiKey });
+  const providers = new Map<string, OpenAiCompatProvider>();
+  const providerFor = (profile: ResolvedProfile): OpenAiCompatProvider => {
+    const cacheKey = `${profile.baseUrl}\u0000${profile.apiKey}`;
+    const cached = providers.get(cacheKey);
+    if (cached !== undefined) return cached;
+    const created = new OpenAiCompatProvider({ baseUrl: profile.baseUrl, apiKey: profile.apiKey });
+    providers.set(cacheKey, created);
+    return created;
+  };
+  const resolvedModels = {} as Record<ModelRole, ResolvedModel>;
+  for (const role of MODEL_ROLES) {
+    const profile = profileResolution.profiles[role];
+    let window = profile.contextWindow;
+    if (window === "auto") {
+      if (profile.model === config.model && profile.baseUrl === config.baseUrl) {
+        window = contextWindow;
+      } else {
+        const limits = await fetchModelLimits({
+          baseUrl: profile.baseUrl,
+          apiKey: profile.apiKey,
+          model: profile.model,
+        });
+        window = limits?.contextWindow ?? FALLBACK_CONTEXT_WINDOW;
+      }
+    }
+    resolvedModels[role] = {
+      name: profile.name,
+      provider: providerFor(profile),
+      model: profile.model,
+      contextWindow: window,
+      ...(profile.temperature === undefined ? {} : { temperature: profile.temperature }),
+      ...(profile.maxOutputTokens === undefined ? {} : { maxOutputTokens: profile.maxOutputTokens }),
+    };
+  }
+  const provider = resolvedModels.main.provider;
   const memory = loadMemory({
     cwd: io.cwd,
     globalFile: appPaths.memoryFile,
@@ -184,10 +246,13 @@ export async function buildRuntime(io: RuntimeIo, values: Record<string, unknown
       config,
       mode,
       provider,
+      resolvedModels,
+      subagentTypes,
       registry,
       subagentRegistry,
       permissions,
       systemPrompt,
+      memory,
       estimator,
       contextWindow,
       contextWindowSource,

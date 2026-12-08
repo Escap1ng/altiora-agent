@@ -1,3 +1,4 @@
+import { isMaskedOutput, maskPlaceholder } from "../core/masking.ts";
 import type { Message } from "../core/types.ts";
 import type { Rec } from "./records.ts";
 
@@ -35,16 +36,28 @@ export function deriveMessages(records: Rec[]): DerivedHistory {
           isError: record.status !== "ok",
         });
         break;
+      case "context/mask": {
+        const masked = new Set(record.maskedCallIds);
+        for (let index = 0; index < messages.length; index++) {
+          const message = messages[index]!;
+          if (message.role !== "tool" || !masked.has(message.toolCallId)) continue;
+          if (isMaskedOutput(message.output)) continue;
+          messages[index] = { ...message, output: maskPlaceholder(message.output.length, message.toolCallId) };
+        }
+        break;
+      }
       case "compaction":
         messages.length = 0;
         messages.push({ role: "system", content: `Summary of earlier conversation:\n${record.summary}` });
         messages.push(...record.keptMessages);
         break;
       case "session/start":
+      case "session/rename":
       case "step/start":
       case "permission":
       case "checkpoint":
       case "hook":
+      case "plan":
       case "step/end":
       case "turn/end":
       case "notice":

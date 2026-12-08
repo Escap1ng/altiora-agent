@@ -1,4 +1,5 @@
 import type { Message, Part, Usage } from "../core/types.ts";
+import type { Plan } from "../core/plan.ts";
 
 export const RECORD_VERSION = 1;
 
@@ -20,6 +21,7 @@ export type Rec =
       configFingerprint?: string;
     })
   | (Base & { t: "turn/start"; turn: number; input: string; fingerprint?: string })
+  | (Base & { t: "session/rename"; title: string })
   | (Base & { t: "step/start"; step: number })
   | (Base & {
       t: "assistant/attempt";
@@ -66,11 +68,22 @@ export type Rec =
     })
   | (Base & { t: "step/end"; step: number; stopReason: string })
   | (Base & {
+      t: "context/mask";
+      maskedCallIds: string[];
+      tokensBefore: number;
+      tokensAfter: number;
+    })
+  | (Base & {
       t: "compaction";
       tokensBefore: number;
       tokensAfter: number;
       summary: string;
       keptMessages: Message[];
+    })
+  | (Base & {
+      t: "plan";
+      plan: Plan;
+      reason: "initial" | "revision" | "step-status";
     })
   | (Base & { t: "turn/end"; turn: number; stopReason: string; usage: Usage })
   | (Base & { t: "notice"; level: "info" | "warn"; text: string });
@@ -83,6 +96,7 @@ export function serializeRecord(record: Rec): string {
 
 const KNOWN_TYPES: ReadonlySet<string> = new Set([
   "session/start",
+  "session/rename",
   "turn/start",
   "step/start",
   "assistant/attempt",
@@ -92,7 +106,9 @@ const KNOWN_TYPES: ReadonlySet<string> = new Set([
   "checkpoint",
   "hook",
   "step/end",
+  "context/mask",
   "compaction",
+  "plan",
   "turn/end",
   "notice",
 ]);

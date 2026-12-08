@@ -2,7 +2,7 @@ import { copyFile, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 
 import { dirname, join, posix, win32 } from "node:path";
 import { isInside } from "../tools/path-guard.ts";
 import { parseRecords, serializeRecord, type Rec } from "./records.ts";
-import { sessionPath } from "./log.ts";
+import { sessionPath, sidecarSessionId } from "./log.ts";
 
 export const DEFAULT_MAX_CHECKPOINTS = 50;
 
@@ -149,7 +149,10 @@ async function restoreEntry(dir: string, entry: CheckpointEntry): Promise<"resto
   return "removed";
 }
 
-function truncateLog(raw: string, manifest: CheckpointManifest): { text: string; dropped: number } {
+function truncateLog(
+  raw: string,
+  manifest: CheckpointManifest,
+): { text: string; dropped: number; droppedRecords: Rec[] } {
   const records = parseRecords(raw);
   const wanted = [
     (record: Rec) => record.t === "tool/call" && record.callId === manifest.callId,
@@ -159,7 +162,11 @@ function truncateLog(raw: string, manifest: CheckpointManifest): { text: string;
     const index = records.findIndex(match);
     if (index < 0) continue;
     const kept = records.slice(0, index);
-    return { text: kept.map((record) => serializeRecord(record)).join(""), dropped: records.length - kept.length };
+    return {
+      text: kept.map((record) => serializeRecord(record)).join(""),
+      dropped: records.length - kept.length,
+      droppedRecords: records.slice(index),
+    };
   }
   throw new Error(`checkpoint anchor not found in session log: ${manifest.callId}`);
 }
@@ -189,9 +196,16 @@ export async function rewindSession(options: {
 
   const logFile = sessionPath(options.directory, options.sessionId);
   const raw = await readFile(logFile, "utf8");
-  const { text, dropped } = truncateLog(raw, manifest);
+  const { text, dropped, droppedRecords } = truncateLog(raw, manifest);
   await writeFile(`${logFile}.tmp`, text, "utf8");
   await rename(`${logFile}.tmp`, logFile);
+
+  for (const record of droppedRecords) {
+    if (record.t !== "tool/call" || record.name !== "task") continue;
+    await rm(sessionPath(options.directory, sidecarSessionId(options.sessionId, record.callId)), {
+      force: true,
+    });
+  }
 
   const droppedCheckpoints = seqs.filter((value) => value >= seq).length;
   for (const value of seqs) {

@@ -162,7 +162,7 @@ export async function runTool(
   const started = Date.now();
   let outcome: ToolOutcome;
   try {
-    const result = await definition.execute(input, context);
+    const result = await definition.execute(input, context, { id: call.id });
     options.log?.append({
       t: "tool/result",
       step,

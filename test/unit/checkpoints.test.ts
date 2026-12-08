@@ -143,6 +143,24 @@ test("rewind reports a missing checkpoint", async () => {
   );
 });
 
+test("rewind deletes sidecars for dropped task calls", async () => {
+  const cwd = workspace();
+  mkdirSync(join(cwd, ".sessions"), { recursive: true });
+  const log = openSession(join(cwd, ".sessions"), "s_test");
+  log.append({ t: "session/start", id: "s_test", cwd, model: "m", provider: "p", harnessVersion: "0" });
+  log.append({ t: "turn/start", turn: 1, input: "go" });
+  log.append({ t: "tool/call", step: 0, callId: "c1", name: "write", input: {} });
+  log.append({ t: "checkpoint", callId: "c1", tool: "write", seq: 0, paths: [] });
+  log.append({ t: "tool/result", step: 0, callId: "c1", status: "ok", output: "ok", truncated: false, durationMs: 1 });
+  log.append({ t: "tool/call", step: 1, callId: "c2", name: "task", input: {} });
+  writeFileSync(join(cwd, ".sessions", "s_test.agent-c2.jsonl"), "{}\n");
+
+  await snapshotResources([], { callId: "c1", tool: "write", step: 0 }, options(cwd));
+  await rewindSession({ directory: join(cwd, ".sessions"), sessionId: "s_test", to: 1 });
+
+  assert.equal(existsSync(join(cwd, ".sessions", "s_test.agent-c2.jsonl")), false);
+});
+
 test("runTool snapshots declared resources before executing a write", async () => {
   const cwd = workspace();
   mkdirSync(join(cwd, ".sessions"), { recursive: true });
@@ -218,4 +236,31 @@ test("a snapshot failure blocks the call", async () => {
   assert.equal(outcome.isError, true);
   assert.match(outcome.output, /checkpoint failed/);
   assert.equal(readFileSync(file, "utf8"), "x");
+});
+
+test("rewind drops plan records written after the checkpoint", async () => {
+  const cwd = workspace();
+  mkdirSync(join(cwd, ".sessions"), { recursive: true });
+  const log = openSession(join(cwd, ".sessions"), "s_test");
+  log.append({ t: "session/start", id: "s_test", cwd, model: "m", provider: "p", harnessVersion: "0" });
+  log.append({ t: "turn/start", turn: 1, input: "go" });
+  log.append({ t: "tool/call", step: 0, callId: "c1", name: "write", input: {} });
+  log.append({ t: "checkpoint", callId: "c1", tool: "write", seq: 0, paths: [] });
+  log.append({ t: "tool/result", step: 0, callId: "c1", status: "ok", output: "ok", truncated: false, durationMs: 1 });
+  log.append({
+    t: "plan",
+    reason: "initial",
+    plan: {
+      goal: "g",
+      constraints: [],
+      revision: 0,
+      steps: [{ id: "1", title: "t", instructions: "i", status: "pending" }],
+    },
+  });
+
+  await snapshotResources([], { callId: "c1", tool: "write", step: 0 }, options(cwd));
+  await rewindSession({ directory: join(cwd, ".sessions"), sessionId: "s_test" });
+
+  const types = log.records().map((record) => record.t);
+  assert.deepEqual(types, ["session/start", "turn/start"]);
 });

@@ -3,6 +3,7 @@ import { Writable } from "node:stream";
 import { buildRuntime, prepareSession } from "../cli/runtime.ts";
 import { sessionDirFor, resolveAppPaths } from "../config/paths.ts";
 import { runAgent } from "../core/loop.ts";
+import { createSubagentRunner } from "../core/subagent.ts";
 import { toHarnessError } from "../core/errors.ts";
 import { fingerprintConfig } from "../session/spec.ts";
 import { nextRun } from "./cron.ts";
@@ -33,8 +34,17 @@ export async function runScheduleEntry(entry: ScheduleEntry, options: SchedulerO
     { "permission-mode": "unattended", allow: entry.allow },
   );
   if (!built.ok) return { ok: false, error: "cannot build runtime (missing model or api key?)" };
-  const { config, provider, registry, subagentRegistry, permissions, systemPrompt, estimator, contextWindow } =
-    built.runtime;
+  const {
+    config,
+    provider,
+    resolvedModels,
+    subagentTypes,
+    registry,
+    permissions,
+    systemPrompt,
+    estimator,
+    contextWindow,
+  } = built.runtime;
 
   const directory = sessionDirFor(entry.cwd, resolveAppPaths(options.env));
   mkdirSync(directory, { recursive: true });
@@ -83,24 +93,31 @@ export async function runScheduleEntry(entry: ScheduleEntry, options: SchedulerO
       },
       contextWindow,
       reserveOutputTokens: config.reserveOutputTokens,
-      runSubagent: async (prompt) => {
-        const nested = await runAgent(prompt, {
-          provider,
-          registry: subagentRegistry,
-          permissions,
-          model: config.model,
+      subagentConcurrency: config.subagents.maxConcurrency,
+      runSubagent: async (request, call) => {
+        const runner = createSubagentRunner({
           cwd: entry.cwd,
           platform: process.platform,
           signal: controller.signal,
-          maxSteps: Math.min(config.maxSteps, 20),
-          maxToolCallsPerStep: config.maxToolCallsPerStep,
-          maxOutputChars: config.maxOutputChars,
-          bash: config.tools.bash,
-          retry: config.retry,
+          registry,
+          permissions,
+          baseSystemPrompt: systemPrompt,
+          config,
+          resolveModel: (role) => resolvedModels[role],
+          types: subagentTypes,
           hooks: config.hooks,
-          systemPrompt,
+          checkpoints: {
+            directory,
+            sessionId: session.id,
+            workspace: entry.cwd,
+            platform: process.platform,
+          },
+          sessionDirectory: directory,
+          parentSessionId: session.id,
+          harnessVersion: options.version,
         });
-        return { text: nested.text, isError: nested.stopReason !== "completed" };
+        const nested = await runner(request, call);
+        return { text: nested.text, isError: nested.isError };
       },
     });
     const ok = result.stopReason === "completed";

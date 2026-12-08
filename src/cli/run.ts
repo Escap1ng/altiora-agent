@@ -2,7 +2,9 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { sessionDirFor } from "../config/paths.ts";
 import { toHarnessError } from "../core/errors.ts";
-import { runAgent, type RunEvent } from "../core/loop.ts";
+import { runAgent, type LoopOptions, type RunEvent } from "../core/loop.ts";
+import { runPlanned } from "../core/orchestrator.ts";
+import { createSubagentRunner } from "../core/subagent.ts";
 import { fingerprintConfig } from "../session/spec.ts";
 import { createStreamJsonRenderer, type ResultSummary } from "./render/stream-json.ts";
 import { buildRuntime, prepareSession, type SessionSetup } from "./runtime.ts";
@@ -50,6 +52,7 @@ export async function runCommand(argv: string[], io: RunIo): Promise<number> {
       "max-steps": { type: "string" },
       "context-window": { type: "string" },
       "permission-mode": { type: "string" },
+      strategy: { type: "string" },
       allow: { type: "string", multiple: true },
       deny: { type: "string", multiple: true },
       "output-format": { type: "string" },
@@ -84,8 +87,9 @@ export async function runCommand(argv: string[], io: RunIo): Promise<number> {
     config,
     mode,
     provider,
+    resolvedModels,
+    subagentTypes,
     registry,
-    subagentRegistry,
     permissions,
     systemPrompt,
     estimator,
@@ -123,24 +127,29 @@ export async function runCommand(argv: string[], io: RunIo): Promise<number> {
     platform: process.platform,
   };
 
-  const runSubagent = async (prompt: string): Promise<{ text: string; isError: boolean }> => {
-    const result = await runAgent(prompt, {
-      provider,
-      registry: subagentRegistry,
-      permissions,
-      model: config.model,
-      cwd: io.cwd,
-      platform: process.platform,
-      signal: controller.signal,
-      maxSteps: Math.min(config.maxSteps, 20),
-      maxToolCallsPerStep: config.maxToolCallsPerStep,
-      maxOutputChars: config.maxOutputChars,
-      bash: config.tools.bash,
-      retry: config.retry,
-      hooks: config.hooks,
-      systemPrompt,
-    });
-    return { text: result.text, isError: result.stopReason !== "completed" };
+  const subagentRunner = createSubagentRunner({
+    cwd: io.cwd,
+    platform: process.platform,
+    signal: controller.signal,
+    registry,
+    permissions,
+    baseSystemPrompt: systemPrompt,
+    config,
+    resolveModel: (role) => resolvedModels[role],
+    types: subagentTypes,
+    hooks: config.hooks,
+    checkpoints,
+    onEvent: (event) => emit(event),
+    sessionDirectory: sessionDir,
+    parentSessionId: session.id,
+    harnessVersion: io.version,
+  });
+  const runSubagent = async (
+    request: { type?: string; description: string; prompt: string },
+    call?: { id: string },
+  ): Promise<{ text: string; isError: boolean }> => {
+    const result = await subagentRunner(request, call);
+    return { text: result.text, isError: result.isError };
   };
 
   const streamJson =
@@ -167,52 +176,78 @@ export async function runCommand(argv: string[], io: RunIo): Promise<number> {
   let steps = 0;
   let wroteText = false;
 
+  const emit = (event: RunEvent): void => {
+    if (event.type === "step-start") {
+      steps += 1;
+      if (verbose && format === "text") io.stderr.write(`[step ${event.step + 1}]\n`);
+    } else if (event.type === "text-delta") {
+      wroteText = true;
+      if (format === "text") io.stdout.write(event.text);
+    } else if (event.type === "tool-call") {
+      if (format === "text") io.stderr.write(`[${summarize(event)}]\n`);
+    } else if (event.type === "tool-result" && event.isError) {
+      if (format === "text") io.stderr.write(`[${event.name}] ${event.output.split("\n")[0]}\n`);
+    } else if (event.type === "compaction" && verbose) {
+      io.stderr.write(`[compaction] ${event.tokensBefore} -> ${event.tokensAfter} estimated tokens\n`);
+    } else if (event.type === "subagent-start" && format === "text") {
+      io.stderr.write(`[subagent ${event.subagentType}] ${event.description}\n`);
+    } else if (event.type === "plan" && format === "text") {
+      io.stderr.write(`[plan ${event.reason}] ${event.plan.steps.length} steps: ${event.plan.goal}\n`);
+    } else if (event.type === "plan-step" && format === "text") {
+      io.stderr.write(`[plan] step ${event.stepId}: ${event.status}\n`);
+    }
+    streamJson?.event(event);
+  };
+
   const usage = { inputTokens: 0, outputTokens: 0 };
 
+  const loopOptions: LoopOptions = {
+    provider,
+    registry,
+    permissions,
+    model: config.model,
+    cwd: io.cwd,
+    platform: process.platform,
+    signal: controller.signal,
+    maxSteps: config.maxSteps,
+    maxToolCallsPerStep: config.maxToolCallsPerStep,
+    maxOutputChars: config.maxOutputChars,
+    bash: config.tools.bash,
+    retry: config.retry,
+    ...(session.history === undefined ? {} : { history: session.history }),
+    turn: session.turn,
+    log: session.log,
+    systemPrompt,
+    estimator,
+    compaction: config.compaction,
+    hooks: config.hooks,
+    checkpoints,
+    contextWindow: contextWindow,
+    reserveOutputTokens: config.reserveOutputTokens,
+    summarizer: { provider: resolvedModels.compaction.provider, model: resolvedModels.compaction.model },
+    subagentConcurrency: config.subagents.maxConcurrency,
+    runSubagent,
+    onEvent: emit,
+  };
+
   try {
-    const result = await runAgent(prompt, {
-      provider,
-      registry,
-      permissions,
-      model: config.model,
-      cwd: io.cwd,
-      platform: process.platform,
-      signal: controller.signal,
-      maxSteps: config.maxSteps,
-      maxToolCallsPerStep: config.maxToolCallsPerStep,
-      maxOutputChars: config.maxOutputChars,
-      bash: config.tools.bash,
-      retry: config.retry,
-      ...(session.history === undefined ? {} : { history: session.history }),
-      turn: session.turn,
-      log: session.log,
-      systemPrompt,
-      estimator,
-      compaction: config.compaction,
-      hooks: config.hooks,
-      checkpoints,
-      contextWindow: contextWindow,
-      reserveOutputTokens: config.reserveOutputTokens,
-      runSubagent,
-      onEvent: (event) => {
-        if (event.type === "step-start") {
-          steps += 1;
-          if (verbose && format === "text") io.stderr.write(`[step ${event.step + 1}]\n`);
-        } else if (event.type === "text-delta") {
-          wroteText = true;
-          if (format === "text") io.stdout.write(event.text);
-        } else if (event.type === "tool-call") {
-          if (format === "text") io.stderr.write(`[${summarize(event)}]\n`);
-        } else if (event.type === "tool-result" && event.isError) {
-          if (format === "text") io.stderr.write(`[${event.name}] ${event.output.split("\n")[0]}\n`);
-        } else if (event.type === "compaction" && verbose) {
-          io.stderr.write(
-            `[compaction] ${event.tokensBefore} -> ${event.tokensAfter} estimated tokens\n`,
-          );
-        }
-        streamJson?.event(event);
-      },
-    });
+    const result =
+      config.strategy === "plan-execute"
+        ? await runPlanned(prompt, loopOptions, {
+            planner: config.planner,
+            plannerModel: {
+              provider: resolvedModels.planner.provider,
+              model: resolvedModels.planner.model,
+              contextWindow: resolvedModels.planner.contextWindow,
+            },
+            executorModel: {
+              provider: resolvedModels.executor.provider,
+              model: resolvedModels.executor.model,
+              contextWindow: resolvedModels.executor.contextWindow,
+            },
+            resume: values.resume !== undefined,
+          })
+        : await runAgent(prompt, loopOptions);
 
     usage.inputTokens = result.usage.inputTokens;
     usage.outputTokens = result.usage.outputTokens;

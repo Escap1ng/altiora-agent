@@ -1,3 +1,4 @@
+import { dirname } from "node:path";
 import type { CompactionConfig, HookConfig } from "../config/schema.ts";
 import type { CheckpointOptions } from "../session/checkpoints.ts";
 import { runCompactionGate } from "./compaction-gate.ts";
@@ -6,9 +7,11 @@ import type { PermissionEngine } from "../permissions/engine.ts";
 import type { RetryPolicy } from "../providers/retry.ts";
 import type { SessionLog } from "../session/log.ts";
 import { inputFingerprint } from "../session/spec.ts";
+import { createLimiter } from "../util/pool.ts";
 import { collectStep } from "./step.ts";
-import { runTool } from "./tool-runner.ts";
+import { runTool, type ToolOutcome } from "./tool-runner.ts";
 import type { ToolContext, ToolRegistry } from "../tools/registry.ts";
+import type { Plan, PlanStep } from "./plan.ts";
 import type { Message, Provider, ProviderRequest, Usage } from "./types.ts";
 
 export type StopReason = "completed" | "max_steps" | "loop_detected" | "aborted" | "failed";
@@ -28,6 +31,12 @@ export type RunEvent =
       durationMs: number;
     }
   | { type: "usage"; step: number; usage: Usage }
+  | { type: "context-mask"; maskedCount: number; tokensBefore: number; tokensAfter: number }
+  | { type: "subagent-start"; id: string; subagentType: string; description: string }
+  | { type: "subagent-event"; id: string; event: RunEvent }
+  | { type: "subagent-end"; id: string; stopReason: StopReason; usage: Usage }
+  | { type: "plan"; plan: Plan; reason: string }
+  | { type: "plan-step"; stepId: string; status: PlanStep["status"] }
   | { type: "compaction"; tokensBefore: number; tokensAfter: number }
   | { type: "step-end"; step: number; reason: StopReason | "tool_calls" };
 
@@ -53,7 +62,12 @@ export interface LoopOptions {
   checkpoints?: CheckpointOptions;
   contextWindow?: number;
   reserveOutputTokens?: number;
-  runSubagent?: (prompt: string) => Promise<{ text: string; isError: boolean }>;
+  summarizer?: { provider: Provider; model: string };
+  subagentConcurrency?: number;
+  runSubagent?: (
+    request: { type?: string; description: string; prompt: string },
+    call?: { id: string },
+  ) => Promise<{ text: string; isError: boolean }>;
   confirm?: (request: {
     tool: string;
     resources: string[];
@@ -82,8 +96,18 @@ export async function runAgent(input: string, options: LoopOptions): Promise<Run
     bash: options.bash,
     todos: [],
     ...(options.runSubagent === undefined ? {} : { runSubagent: options.runSubagent }),
+    ...(options.log === undefined
+      ? {}
+      : {
+          history: {
+            logPath: options.log.path,
+            sidecarDirectory: dirname(options.log.path),
+            sidecarPrefix: `${options.log.id}.agent-`,
+          },
+        }),
   };
   const declarations = options.registry.declarations();
+  const readOnlyTools = new Set(options.registry.names().filter((name) => options.registry.isReadOnly(name)));
   const repeated = new Map<string, number>();
   const estimator = options.estimator ?? new TokenEstimator();
   let compactedAt: number | undefined;
@@ -125,6 +149,8 @@ export async function runAgent(input: string, options: LoopOptions): Promise<Run
         model: options.model,
         retry: options.retry,
         signal: options.signal,
+        eligibleTools: readOnlyTools,
+        ...(options.summarizer === undefined ? {} : { summarizer: options.summarizer }),
         ...(options.log === undefined ? {} : { log: options.log }),
         ...(options.onEvent === undefined ? {} : { onEvent: options.onEvent }),
       });
@@ -173,16 +199,15 @@ export async function runAgent(input: string, options: LoopOptions): Promise<Run
       if (count >= 3) return finish("loop_detected", step);
 
       const calls = result.toolCalls;
-      for (let index = 0; index < calls.length && index < options.maxToolCallsPerStep; index++) {
+      const limit = Math.min(calls.length, options.maxToolCallsPerStep);
+      const concurrency = options.subagentConcurrency ?? 1;
+      const limiter = concurrency > 1 ? createLimiter(concurrency) : undefined;
+      const outcomes: (ToolOutcome | undefined)[] = new Array(limit);
+      const pending: Promise<void>[] = [];
+      let abortedAt = limit;
+
+      const executeCall = async (index: number): Promise<void> => {
         const call = calls[index]!;
-        if (options.signal.aborted) {
-          for (const skipped of calls.slice(index)) {
-            messages.push({ role: "tool", toolCallId: skipped.id, output: "not executed: run aborted", isError: true });
-          }
-          options.log?.append({ t: "step/end", step, stopReason: "aborted" });
-          return finish("aborted", step);
-        }
-        options.log?.append({ t: "tool/call", step, callId: call.id, name: call.name, input: call.input });
         const outcome = await runTool(
           call,
           context,
@@ -197,6 +222,47 @@ export async function runAgent(input: string, options: LoopOptions): Promise<Run
           },
           step,
         );
+        outcomes[index] = outcome;
+      };
+
+      for (let index = 0; index < limit; index++) {
+        const call = calls[index]!;
+        if (options.signal.aborted) {
+          abortedAt = index;
+          break;
+        }
+        options.log?.append({ t: "tool/call", step, callId: call.id, name: call.name, input: call.input });
+        if (limiter !== undefined && call.name === "task") {
+          pending.push(limiter(() => executeCall(index)));
+        } else {
+          await Promise.all(pending);
+          pending.length = 0;
+          await executeCall(index);
+        }
+      }
+      await Promise.all(pending);
+
+      if (abortedAt < limit) {
+        for (let index = 0; index < abortedAt; index++) {
+          const call = calls[index]!;
+          const outcome = outcomes[index] ?? {
+            output: "not executed: run aborted",
+            isError: true,
+            denied: false,
+            truncated: false,
+          };
+          messages.push({ role: "tool", toolCallId: call.id, output: outcome.output, isError: outcome.isError });
+        }
+        for (const skipped of calls.slice(abortedAt)) {
+          messages.push({ role: "tool", toolCallId: skipped.id, output: "not executed: run aborted", isError: true });
+        }
+        options.log?.append({ t: "step/end", step, stopReason: "aborted" });
+        return finish("aborted", step);
+      }
+
+      for (let index = 0; index < limit; index++) {
+        const call = calls[index]!;
+        const outcome = outcomes[index] ?? { output: "not executed: run aborted", isError: true, denied: false, truncated: false };
         messages.push({ role: "tool", toolCallId: call.id, output: outcome.output, isError: outcome.isError });
       }
       for (const skipped of calls.slice(options.maxToolCallsPerStep)) {

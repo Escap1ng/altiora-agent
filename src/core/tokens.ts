@@ -18,11 +18,12 @@ export class TokenEstimator {
     return Math.max(1, Math.ceil(estimateText(text) * this.#factor));
   }
 
-  estimateMessages(messages: { role: string; content?: unknown }[]): number {
+  estimateMessages(messages: { role: string; content?: unknown; output?: unknown }[]): number {
     let total = 0;
     for (const message of messages) {
       const content = typeof message.content === "string" ? message.content : JSON.stringify(message.content ?? "");
-      total += this.estimateText(content) + MESSAGE_OVERHEAD;
+      const output = typeof message.output === "string" ? message.output : "";
+      total += this.estimateText(content + output) + MESSAGE_OVERHEAD;
     }
     return total;
   }

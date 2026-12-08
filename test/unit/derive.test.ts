@@ -102,3 +102,21 @@ test("skips failed attempts and inserts compaction summaries", () => {
   assert.deepEqual(messages.map((message) => message.role), ["system", "user"]);
   assert.equal(messages[0]?.role === "system" ? messages[0].content : "", "Summary of earlier conversation:\nearlier work");
 });
+
+test("plan records do not change the derived conversation", () => {
+  const plan = {
+    goal: "g",
+    constraints: [],
+    revision: 0,
+    steps: [{ id: "1", title: "t", instructions: "i", status: "done" as const }],
+  };
+  const records: Rec[] = [
+    { ...base("turn/start"), t: "turn/start", turn: 1, input: "go" },
+    { ...base("plan"), t: "plan", plan, reason: "initial" },
+    { ...base("plan"), t: "plan", plan, reason: "step-status" },
+    { ...base("turn/end"), t: "turn/end", turn: 1, stopReason: "completed", usage: { inputTokens: 1, outputTokens: 1 } },
+  ];
+
+  const { messages } = deriveMessages(records);
+  assert.deepEqual(messages, [{ role: "user", content: "go" }]);
+});

@@ -27,3 +27,8 @@ test("counts message overhead", () => {
   const estimator = new TokenEstimator();
   assert.equal(estimator.estimateMessages([{ role: "user", content: "" }]), 5);
 });
+
+test("counts tool output toward the estimate", () => {
+  const estimator = new TokenEstimator();
+  assert.equal(estimator.estimateMessages([{ role: "tool", output: "x".repeat(400) }]), 105);
+});

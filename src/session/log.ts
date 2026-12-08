@@ -33,10 +33,14 @@ export class SessionLog {
 }
 
 export function sessionPath(directory: string, id: string): string {
-  if (!/^[A-Za-z0-9_-]+$/.test(id)) {
+  if (!/^[A-Za-z0-9_.-]+$/.test(id) || id.includes("..")) {
     throw new Error(`invalid session id: ${id}`);
   }
   return join(directory, `${id}.jsonl`);
+}
+
+export function sidecarSessionId(parentId: string, callId: string): string {
+  return `${parentId}.agent-${callId.replace(/[^A-Za-z0-9_-]/g, "_")}`;
 }
 
 export function openSession(directory: string, id: string): SessionLog {

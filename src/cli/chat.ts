@@ -5,7 +5,9 @@ import { sessionDirFor } from "../config/paths.ts";
 import { FALLBACK_CONTEXT_WINDOW } from "../config/schema.ts";
 import { compactMessages, compactionThreshold } from "../core/compaction.ts";
 import { toHarnessError } from "../core/errors.ts";
-import { runAgent, type RunEvent } from "../core/loop.ts";
+import { runAgent, type LoopOptions, type RunEvent } from "../core/loop.ts";
+import { runPlanned } from "../core/orchestrator.ts";
+import { createSubagentRunner } from "../core/subagent.ts";
 import type { Message } from "../core/types.ts";
 import { fetchModelLimits } from "../providers/models.ts";
 import { rewindSession } from "../session/checkpoints.ts";
@@ -37,6 +39,7 @@ export async function chatCommand(argv: string[], io: ChatIo): Promise<number> {
       "max-steps": { type: "string" },
       "context-window": { type: "string" },
       "permission-mode": { type: "string" },
+      strategy: { type: "string" },
       allow: { type: "string", multiple: true },
       deny: { type: "string", multiple: true },
       resume: { type: "string" },
@@ -51,10 +54,12 @@ export async function chatCommand(argv: string[], io: ChatIo): Promise<number> {
   const {
     config,
     provider,
+    resolvedModels,
+    subagentTypes,
     registry,
-    subagentRegistry,
     permissions,
     systemPrompt,
+    memory,
     estimator,
     contextWindow,
     contextWindowSource,
@@ -104,6 +109,7 @@ export async function chatCommand(argv: string[], io: ChatIo): Promise<number> {
 
   let history: Message[] = session.history ?? [];
   let turn = session.turn;
+  let resumePlan = typeof values.resume === "string";
 
   for (;;) {
     let line: string;
@@ -134,7 +140,8 @@ export async function chatCommand(argv: string[], io: ChatIo): Promise<number> {
       io.stdout.write(
         `turns=${stats.turns} steps=${stats.steps} input=${stats.inputTokens} output=${stats.outputTokens} cached=${stats.cachedInputTokens}\n` +
           `tools=${stats.toolCalls} errors=${stats.toolErrors} denied=${stats.toolDenials} duration=${stats.toolDurationMs}ms compactions=${stats.compactions} permission_denials=${stats.permissionDenials}\n` +
-          `context=${estimated}/${activeWindow} threshold=${threshold} source=${windowSource}\n`,
+          `context=${estimated}/${activeWindow} threshold=${threshold} source=${windowSource}\n` +
+          `memory files=${memory.files.length} chars=${memory.chars} truncated=${memory.truncated ? "yes" : "no"}\n`,
       );
       continue;
     }
@@ -149,6 +156,10 @@ export async function chatCommand(argv: string[], io: ChatIo): Promise<number> {
           estimator,
           signal: controller.signal,
           policy: config.retry,
+          summarizer: {
+            provider: resolvedModels.compaction.provider,
+            model: resolvedModels.compaction.model,
+          },
         });
         if (outcome === null) {
           io.stdout.write("nothing to compress\n");
@@ -197,8 +208,19 @@ export async function chatCommand(argv: string[], io: ChatIo): Promise<number> {
     }
     if (input === "/model" || input.startsWith("/model ")) {
       const requested = input.slice("/model".length).trim();
+      const routeText = (): string => {
+        const configured = ([
+          ["compaction", "compaction"],
+          ["subagent", "subagentDefault"],
+          ["explore", "explore"],
+          ["planner", "planner"],
+          ["executor", "executor"],
+        ] as const).filter(([, key]) => config.routing[key] !== undefined);
+        if (configured.length === 0) return "";
+        return ` routes: ${configured.map(([role]) => `${role}=${resolvedModels[role].model}`).join(" ")}`;
+      };
       if (requested === "") {
-        io.stdout.write(`model ${model} window=${activeWindow} (${windowSource})\n`);
+        io.stdout.write(`model ${model} window=${activeWindow} (${windowSource})${routeText()}\n`);
         continue;
       }
       model = requested;
@@ -210,13 +232,14 @@ export async function chatCommand(argv: string[], io: ChatIo): Promise<number> {
         windowSource = limits?.contextWindow === undefined ? "fallback" : "models";
       }
       session.log.append({ t: "notice", level: "info", text: `model switched to ${model}` });
-      io.stdout.write(`model ${model} window=${activeWindow} (${windowSource})\n`);
+      io.stdout.write(`model ${model} window=${activeWindow} (${windowSource})${routeText()}\n`);
       continue;
     }
     if (input === "/new") {
       session = openSessionFor(undefined);
       history = session.history ?? [];
       turn = session.turn;
+      resumePlan = false;
       io.stdout.write(`new session ${session.id}\n`);
       continue;
     }
@@ -233,66 +256,100 @@ export async function chatCommand(argv: string[], io: ChatIo): Promise<number> {
         return false;
       }
     };
+    const emit = (event: RunEvent): void => {
+      if (event.type === "text-delta") io.stdout.write(event.text);
+      else if (event.type === "tool-call") io.stdout.write(`\n[${event.name}]\n`);
+      else if (event.type === "tool-result" && event.isError) {
+        io.stdout.write(`[${event.name}] ${event.output.split("\n")[0]}\n`);
+      } else if (event.type === "compaction") {
+        io.stdout.write(`[compacted ${event.tokensBefore} -> ${event.tokensAfter}]\n`);
+      } else if (event.type === "subagent-start") {
+        io.stdout.write(`\n[subagent ${event.subagentType}] ${event.description}\n`);
+      } else if (event.type === "subagent-end" && event.stopReason !== "completed") {
+        io.stdout.write(`[subagent stopped: ${event.stopReason}]\n`);
+      } else if (event.type === "plan") {
+        io.stdout.write(`\n[plan ${event.reason}] ${event.plan.steps.length} steps: ${event.plan.goal}\n`);
+      } else if (event.type === "plan-step") {
+        io.stdout.write(`[plan] step ${event.stepId}: ${event.status}\n`);
+      }
+    };
+
+    const loopOptions: LoopOptions = {
+      provider,
+      registry,
+      permissions,
+      model,
+      cwd: io.cwd,
+      platform: process.platform,
+      signal: controller.signal,
+      maxSteps: config.maxSteps,
+      maxToolCallsPerStep: config.maxToolCallsPerStep,
+      maxOutputChars: config.maxOutputChars,
+      bash: config.tools.bash,
+      retry: config.retry,
+      ...(history.length === 0 ? {} : { history }),
+      turn,
+      log: session.log,
+      systemPrompt,
+      estimator,
+      compaction: config.compaction,
+      hooks: config.hooks,
+      checkpoints: {
+        directory: sessionDirectory,
+        sessionId: session.id,
+        workspace: io.cwd,
+        platform: process.platform,
+      },
+      contextWindow: activeWindow,
+      reserveOutputTokens: config.reserveOutputTokens,
+      summarizer: { provider: resolvedModels.compaction.provider, model: resolvedModels.compaction.model },
+      subagentConcurrency: config.subagents.maxConcurrency,
+      confirm,
+      runSubagent: async (request, call) => {
+        const runner = createSubagentRunner({
+          cwd: io.cwd,
+          platform: process.platform,
+          signal: controller.signal,
+          registry,
+          permissions,
+          baseSystemPrompt: systemPrompt,
+          config,
+          resolveModel: (role) => resolvedModels[role],
+          types: subagentTypes,
+          hooks: config.hooks,
+          checkpoints: {
+            directory: sessionDirectory,
+            sessionId: session.id,
+            workspace: io.cwd,
+            platform: process.platform,
+          },
+          confirm,
+          onEvent: emit,
+          sessionDirectory,
+          parentSessionId: session.id,
+          harnessVersion: io.version,
+        });
+        const result = await runner(request, call);
+        return { text: result.text, isError: result.isError };
+      },
+      onEvent: emit,
+    };
 
     try {
-      const result = await runAgent(input, {
-        provider,
-        registry,
-        permissions,
-        model,
-        cwd: io.cwd,
-        platform: process.platform,
-        signal: controller.signal,
-        maxSteps: config.maxSteps,
-        maxToolCallsPerStep: config.maxToolCallsPerStep,
-        maxOutputChars: config.maxOutputChars,
-        bash: config.tools.bash,
-        retry: config.retry,
-        ...(history.length === 0 ? {} : { history }),
-        turn,
-        log: session.log,
-        systemPrompt,
-        estimator,
-        compaction: config.compaction,
-        hooks: config.hooks,
-        checkpoints: {
-          directory: sessionDirectory,
-          sessionId: session.id,
-          workspace: io.cwd,
-          platform: process.platform,
-        },
-        contextWindow: activeWindow,
-        reserveOutputTokens: config.reserveOutputTokens,
-        confirm,
-        runSubagent: async (prompt: string) => {
-          const nested = await runAgent(prompt, {
-            provider,
-            registry: subagentRegistry,
-            permissions,
-            model,
-            cwd: io.cwd,
-            platform: process.platform,
-            signal: controller.signal,
-            maxSteps: Math.min(config.maxSteps, 20),
-            maxToolCallsPerStep: config.maxToolCallsPerStep,
-            maxOutputChars: config.maxOutputChars,
-            bash: config.tools.bash,
-            retry: config.retry,
-            hooks: config.hooks,
-            systemPrompt,
-          });
-          return { text: nested.text, isError: nested.stopReason !== "completed" };
-        },
-        onEvent: (event: RunEvent) => {
-          if (event.type === "text-delta") io.stdout.write(event.text);
-          else if (event.type === "tool-call") io.stdout.write(`\n[${event.name}]\n`);
-          else if (event.type === "tool-result" && event.isError) {
-            io.stdout.write(`[${event.name}] ${event.output.split("\n")[0]}\n`);
-          } else if (event.type === "compaction") {
-            io.stdout.write(`[compacted ${event.tokensBefore} -> ${event.tokensAfter}]\n`);
-          }
-        },
-      });
+      const result =
+        config.strategy === "plan-execute"
+          ? await runPlanned(input, loopOptions, {
+              planner: config.planner,
+              plannerModel: {
+                provider: resolvedModels.planner.provider,
+                model: resolvedModels.planner.model,
+                contextWindow: resolvedModels.planner.contextWindow,
+              },
+              executorModel: { provider, model, contextWindow: activeWindow },
+              resume: resumePlan,
+            })
+          : await runAgent(input, loopOptions);
+      resumePlan = false;
       history = result.messages;
       turn += 1;
       io.stdout.write("\n");

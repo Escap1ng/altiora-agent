@@ -1,8 +1,12 @@
 import type { CompactionConfig } from "../config/schema.ts";
 import type { RetryPolicy } from "../providers/retry.ts";
 import { streamWithRetry } from "../providers/retry.ts";
+import { deriveMessages } from "../session/derive.ts";
+import type { SessionLog } from "../session/log.ts";
 import type { TokenEstimator } from "./tokens.ts";
 import type { Message, Provider } from "./types.ts";
+
+const SUMMARY_PREFIX = "Summary of earlier conversation:";
 
 export function compactionThreshold(
   config: CompactionConfig,
@@ -69,16 +73,25 @@ function renderMessage(message: Message): string {
   }
 }
 
+function splitSummaryMessage(message: Message | undefined): string | undefined {
+  if (message?.role !== "system" || !message.content.startsWith(SUMMARY_PREFIX)) return undefined;
+  return message.content.slice(SUMMARY_PREFIX.length).trim();
+}
+
 export async function summarize(
   provider: Provider,
   model: string,
   messages: Message[],
-  options: { signal: AbortSignal; policy: RetryPolicy },
+  options: { signal: AbortSignal; policy: RetryPolicy; previousSummary?: string },
 ): Promise<string> {
   const prompt = [
     "Summarize the conversation below for another agent that will continue the work.",
     "Use these sections: Objective, Requirements, Decisions, Work State, Next Move, Relevant Files, Important Context.",
+    "Never drop the user's goal, hard constraints, or irreversible decisions. If an existing summary is given, update it instead of restating it.",
     "Be concrete and short. Keep file paths and commands exactly as written.",
+    ...(options.previousSummary === undefined
+      ? []
+      : ["", "Existing summary to update:", options.previousSummary]),
     "",
     messages.map(renderMessage).join("\n\n"),
   ].join("\n");
@@ -111,19 +124,41 @@ export async function compactMessages(
     estimator: TokenEstimator;
     signal: AbortSignal;
     policy: RetryPolicy;
+    summarizer?: { provider: Provider; model: string };
+    log?: SessionLog;
   },
 ): Promise<CompactionOutcome | null> {
   const tokensBefore = options.estimator.estimateMessages(messages);
   const { prefix, kept } = splitForCompaction(messages, options.estimator, options.config.keepTailTokens);
   if (prefix.length < 2) return null;
 
-  const summary = await summarize(options.provider, options.model, prefix, options);
+  let summaryInput = prefix;
+  let previousSummary: string | undefined;
+  if (options.log !== undefined) {
+    const rebuilt = deriveMessages(options.log.records()).messages.slice(0, prefix.length);
+    if (rebuilt.length > 0) {
+      summaryInput = rebuilt;
+      const existing = splitSummaryMessage(rebuilt[0]);
+      if (existing !== undefined) {
+        previousSummary = existing;
+        summaryInput = rebuilt.slice(1);
+      }
+    }
+  }
+
+  const summary = await summarize(
+    options.summarizer?.provider ?? options.provider,
+    options.summarizer?.model ?? options.model,
+    summaryInput,
+    {
+      signal: options.signal,
+      policy: options.policy,
+      ...(previousSummary === undefined ? {} : { previousSummary }),
+    },
+  );
   if (summary === "") return null;
 
-  const next: Message[] = [
-    { role: "system", content: `Summary of earlier conversation:\n${summary}` },
-    ...kept,
-  ];
+  const next: Message[] = [{ role: "system", content: `${SUMMARY_PREFIX}\n${summary}` }, ...kept];
   return {
     messages: next,
     summary,

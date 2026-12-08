@@ -16,7 +16,11 @@ export interface ToolContext {
   todos: TodoItem[];
   fetchImpl?: typeof fetch;
   lookupHost?: (host: string) => Promise<string[]>;
-  runSubagent?: (prompt: string) => Promise<{ text: string; isError: boolean }>;
+  runSubagent?: (
+    request: { type?: string; description: string; prompt: string },
+    call?: { id: string },
+  ) => Promise<{ text: string; isError: boolean }>;
+  history?: { logPath: string; sidecarDirectory?: string; sidecarPrefix?: string };
 }
 
 export interface ToolResult {
@@ -32,7 +36,7 @@ export interface ToolDefinition<I = unknown> {
   readOnly?: boolean;
   parse(input: unknown): I;
   resources?(input: I, context: ToolContext): string[];
-  execute(input: I, context: ToolContext): Promise<ToolResult>;
+  execute(input: I, context: ToolContext, call?: { id: string }): Promise<ToolResult>;
 }
 
 export interface ToolRegistry {
@@ -40,6 +44,7 @@ export interface ToolRegistry {
   declarations(): ToolDeclaration[];
   names(): string[];
   isReadOnly(name: string): boolean;
+  filter(predicate: (name: string) => boolean): ToolRegistry;
 }
 
 export function createRegistry(tools: ToolDefinition[]): ToolRegistry {
@@ -54,6 +59,7 @@ export function createRegistry(tools: ToolDefinition[]): ToolRegistry {
       })),
     names: () => tools.map((tool) => tool.name),
     isReadOnly: (name) => byName.get(name)?.readOnly === true,
+    filter: (predicate) => createRegistry(tools.filter((tool) => predicate(tool.name))),
   };
 }
 
