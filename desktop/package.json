@@ -11,6 +11,7 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --test \"test/**/*.test.ts\"",
+    "test:ui": "electron scripts/ui-smoke.mjs",
     "package": "npm run build && electron-builder --win nsis",
     "start": "npm run build && electron ."
   },

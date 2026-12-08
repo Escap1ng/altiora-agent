@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-font="serif">
   <head>
     <meta charset="utf-8" />
     <meta
@@ -11,144 +11,120 @@
   </head>
   <body>
     <div class="shell">
-      <aside class="sidebar" id="sidebar">
-        <div class="brand">
-          <span class="mark" aria-hidden="true">
-            <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
-              <rect width="24" height="24" rx="6" fill="url(#brandGrad)" />
-              <path d="M13.1 17.2l3.8-5.8 3.9 5.8z" fill="#fff" />
-              <path d="M4.2 17.2l6-10.3 6 10.3z" fill="#fff" />
-              <defs>
-                <linearGradient id="brandGrad" x1="12" y1="0" x2="12" y2="24" gradientUnits="userSpaceOnUse">
-                  <stop stop-color="#26292e" />
-                  <stop offset="1" stop-color="#101114" />
-                </linearGradient>
-              </defs>
-            </svg>
-          </span>
-          <span class="name">Altiora</span>
-          <button type="button" class="icon-button" id="collapse-sidebar" data-i18n-title="sidebar.hide" data-i18n-aria="sidebar.hide" title="收起侧栏" aria-label="收起侧栏">
-            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <rect x="1.7" y="2.7" width="12.6" height="10.6" rx="2.4" stroke="currentColor" stroke-width="1.3" />
-              <path d="M6.2 2.7v10.6" stroke="currentColor" stroke-width="1.3" />
-            </svg>
-          </button>
-        </div>
-
-        <button type="button" class="new-task" id="new-session">
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-            <path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-          </svg>
-          <span data-i18n="newTask">新任务</span>
-          <span class="new-task-wave" aria-hidden="true">
-            <i></i><i></i><i></i><i></i>
-          </span>
-        </button>
-
-        <nav class="nav">
-          <button type="button" class="nav-row" id="nav-skills">
-            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path d="M8 1.8l1.8 4 4.4.5-3.3 3 1 4.4L8 11.4l-3.9 2.3 1-4.4-3.3-3 4.4-.5z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" />
-            </svg>
-            <span data-i18n="nav.skills">技能</span>
-          </button>
-          <button type="button" class="nav-row" id="nav-connections">
-            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <circle cx="8" cy="8" r="5.6" stroke="currentColor" stroke-width="1.2" />
-              <circle cx="8" cy="8" r="2" stroke="currentColor" stroke-width="1.2" />
-            </svg>
-            <span data-i18n="nav.connections">连接</span>
-          </button>
-          <button type="button" class="nav-row" id="nav-schedules">
-            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <circle cx="8" cy="8" r="5.6" stroke="currentColor" stroke-width="1.2" />
-              <path d="M8 4.8V8l2.2 1.6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
-            </svg>
-            <span data-i18n="nav.schedules">定时计划</span>
-          </button>
-        </nav>
-
-        <div class="side-scroll">
-          <div class="side-section">
-            <div class="side-head">
-              <span data-i18n="workspace">工作区</span>
-              <span class="head-actions">
-                <button type="button" class="icon-button tiny" id="ws-search" data-i18n-title="ws.search" data-i18n-aria="ws.search" title="搜索会话" aria-label="搜索会话">
-                  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                    <circle cx="7" cy="7" r="4.4" stroke="currentColor" stroke-width="1.3" />
-                    <path d="M10.4 10.4L14 14" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
-                  </svg>
-                </button>
-                <button type="button" class="icon-button tiny" id="ws-sort" data-i18n-title="ws.sort" data-i18n-aria="ws.sort" title="排序" aria-label="排序">
-                  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                    <path d="M2.5 5h11M2.5 11h11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
-                    <circle cx="6" cy="5" r="1.7" fill="var(--sidebar)" stroke="currentColor" stroke-width="1.3" />
-                    <circle cx="10.5" cy="11" r="1.7" fill="var(--sidebar)" stroke="currentColor" stroke-width="1.3" />
-                  </svg>
-                </button>
-                <button type="button" class="icon-button tiny" id="pick-workspace" data-i18n-title="workspace.open" data-i18n-aria="workspace.open" title="打开其他工作区" aria-label="打开其他工作区">
-                  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                    <path d="M2 4.5h4l1.5 1.5H14v7H2z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" />
-                    <path d="M11.5 8.5v3M10 10h3" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
-                  </svg>
-                </button>
-              </span>
-            </div>
-            <div class="ws-search" id="ws-search-box" hidden>
-              <input id="ws-search-input" type="text" data-i18n-placeholder="ws.search" placeholder="搜索会话" />
-            </div>
-            <div class="project" id="project">
-              <button type="button" class="project-row" id="project-toggle" aria-expanded="true">
-                <span class="chev" aria-hidden="true">
-                  <svg width="10" height="10" viewBox="0 0 16 16" fill="none"><path d="M4 6l4 4 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
-                </span>
-                <span class="folder-ico" aria-hidden="true">
-                  <svg class="ico-closed" width="15" height="15" viewBox="0 0 16 16" fill="none">
-                    <path d="M1.8 4.6h4.1l1.4 1.5h6.9v7.3H1.8z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" />
-                  </svg>
-                  <svg class="ico-open" width="15" height="15" viewBox="0 0 16 16" fill="none">
-                    <path d="M1.8 13.4V4.6h4.1l1.4 1.5h6.9v2.2" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" />
-                    <path d="M1.8 13.4l1.9-5.1h11.5l-1.9 5.1z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" />
-                  </svg>
-                </span>
-                <span class="project-name" id="workspace-name" data-i18n="ungrouped">未分组</span>
+      <div class="drag-strip" aria-hidden="true"></div>
+      <div class="app-body">
+      <div class="left" id="left">
+        <aside class="sidebar" id="sidebar">
+          <div class="side-top">
+            <div class="side-brand-row">
+              <button type="button" class="mode-picker" id="work-mode-picker" data-i18n-title="workMode.title" title="切换工作模式" aria-haspopup="menu">
+                <span id="work-mode-label" data-i18n="workMode.main">通用</span>
+                <span class="chev" aria-hidden="true">▾</span>
               </button>
-              <div class="sessions-wrap" id="sessions-wrap">
-                <div class="sessions" id="sessions"></div>
+              <button type="button" class="icon-button tiny" id="collapse-sidebar" data-i18n-title="pane.hide" data-i18n-aria="pane.hide" title="收起会话列表 (Ctrl+B)" aria-label="收起会话列表">
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <rect x="1.7" y="2.7" width="12.6" height="10.6" rx="2.4" stroke="currentColor" stroke-width="1.3" />
+                  <path d="M6.2 2.7v10.6" stroke="currentColor" stroke-width="1.3" />
+                </svg>
+              </button>
+            </div>
+            <button type="button" class="new-task-btn" id="new-session" data-i18n-title="newTask" data-i18n-aria="newTask" title="新的任务 (Ctrl+N)" aria-label="新的任务">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+              </svg>
+              <span data-i18n="newTask">新的任务</span>
+            </button>
+            <button type="button" class="side-nav-row" id="nav-schedules" data-i18n-title="nav.automation" data-i18n-aria="nav.automation" title="自动化" aria-label="自动化">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <rect x="2.6" y="3.6" width="10.8" height="9.6" rx="1.8" stroke="currentColor" stroke-width="1.3" />
+                <path d="M5.4 2v2.4M10.6 2v2.4M2.6 6.4h10.8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
+              </svg>
+              <span data-i18n="nav.automation">自动化</span>
+            </button>
+            <button type="button" class="side-nav-row" id="ws-search" data-i18n-title="ws.search" data-i18n-aria="ws.search" title="搜索 (Ctrl+K)" aria-label="搜索">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <circle cx="7" cy="7" r="4.4" stroke="currentColor" stroke-width="1.4" />
+                <path d="M10.4 10.4L14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+              </svg>
+              <span data-i18n="ws.search">搜索</span>
+            </button>
+          </div>
+
+          <div class="ws-search" id="ws-search-box" hidden>
+            <input id="ws-search-input" type="text" data-i18n-placeholder="ws.search" placeholder="搜索会话" />
+          </div>
+
+          <div class="side-scroll">
+            <div class="side-section" id="pinned-section" hidden>
+              <div class="side-head"><span data-i18n="ws.pinned">置顶</span></div>
+              <div class="sessions" id="pinned-workspaces"></div>
+              <div class="sessions" id="pinned"></div>
+            </div>
+
+            <div class="side-section" id="workspaces-section">
+              <div class="side-head">
+                <button type="button" class="side-head-toggle" id="workspaces-toggle" aria-expanded="true">
+                  <span class="chev" aria-hidden="true">
+                    <svg width="10" height="10" viewBox="0 0 16 16" fill="none"><path d="M4 6l4 4 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                  </span>
+                  <span data-i18n="ws.workspaces">工作区</span>
+                </button>
+                <span class="head-actions">
+                  <span class="icon-button tiny" id="ws-sort" data-i18n-title="ws.sort" data-i18n-aria="ws.sort" title="排序" aria-label="排序" role="button" tabindex="0">
+                    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                      <path d="M2.5 5h11M2.5 11h11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
+                      <circle cx="6" cy="5" r="1.7" fill="var(--sidebar)" stroke="currentColor" stroke-width="1.3" />
+                      <circle cx="10.5" cy="11" r="1.7" fill="var(--sidebar)" stroke="currentColor" stroke-width="1.3" />
+                    </svg>
+                  </span>
+                  <span class="icon-button tiny" id="pick-workspace" data-i18n-title="workspace.open" data-i18n-aria="workspace.open" title="打开其他工作区" aria-label="打开其他工作区" role="button" tabindex="0">
+                    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                      <path d="M8 3.4v9.2M3.4 8h9.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+                    </svg>
+                  </span>
+                </span>
+              </div>
+              <div class="project" id="workspaces-project">
+                <div class="sessions-wrap" id="workspaces-wrap">
+                  <div class="sessions" id="workspaces"></div>
+                </div>
               </div>
             </div>
           </div>
 
-          <div class="side-section">
-            <div class="side-head"><span data-i18n="tasks">任务</span></div>
-            <div class="tasks" id="tasks">
-              <div class="session-empty" data-i18n="tasks.none">暂无任务</div>
-            </div>
-          </div>
-        </div>
-
-        <div class="side-foot">
-          <span class="version" id="version">v0.1.0</span>
-          <span class="foot-actions">
-            <button type="button" class="icon-button tiny" id="theme-toggle" data-i18n-title="theme.toggle" data-i18n-aria="theme.toggle" title="切换主题" aria-label="切换主题">
-              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <path d="M13.5 9.5A6 6 0 016.5 2.5a6 6 0 107 7z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" />
+          <div class="side-bottom">
+            <button type="button" class="icon-button tiny" id="nav-skills" data-i18n-title="nav.skills" data-i18n-aria="nav.skills" title="技能" aria-label="技能">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M8 1.8l1.8 4 4.4.5-3.3 3 1 4.4L8 11.4l-3.9 2.3 1-4.4-3.3-3 4.4-.5z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" />
+              </svg>
+            </button>
+            <button type="button" class="icon-button tiny" id="nav-connections" data-i18n-title="nav.connections" data-i18n-aria="nav.connections" title="连接" aria-label="连接">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <circle cx="8" cy="8" r="5.6" stroke="currentColor" stroke-width="1.3" />
+                <circle cx="8" cy="8" r="2" stroke="currentColor" stroke-width="1.3" />
               </svg>
             </button>
             <button type="button" class="icon-button tiny" id="open-settings" data-i18n-title="settings" data-i18n-aria="settings" title="设置" aria-label="设置">
-              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <circle cx="8" cy="8" r="2.2" stroke="currentColor" stroke-width="1.2" />
-                <path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2M3.6 3.6l1.4 1.4M11 11l1.4 1.4M12.4 3.6L11 5M5 11l-1.4 1.4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <circle cx="8" cy="8" r="2.2" stroke="currentColor" stroke-width="1.3" />
+                <path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2M3.6 3.6l1.4 1.4M11 11l1.4 1.4M12.4 3.6L11 5M5 11l-1.4 1.4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
               </svg>
             </button>
-          </span>
-        </div>
-      </aside>
+            <span class="side-version" id="version">v0.3.0</span>
+          </div>
+        </aside>
 
-      <main class="main">
+        <div class="edge-sensor pane-edge" id="edge-pane" aria-hidden="true"></div>
+      </div>
+
+      <div class="workarea">
         <header class="topbar">
           <div class="topbar-left">
-            <button type="button" class="icon-button" id="toggle-sidebar" data-i18n-title="sidebar.show" data-i18n-aria="sidebar.show" title="展开侧栏" aria-label="展开侧栏" aria-expanded="true" hidden>
+            <button type="button" class="mode-picker topbar-mode" id="work-mode-top" data-i18n-title="workMode.title" title="切换工作模式" aria-haspopup="menu">
+              <span id="work-mode-top-label">通用</span>
+              <span class="chev" aria-hidden="true">▾</span>
+            </button>
+            <button type="button" class="icon-button" id="toggle-sidebar" data-i18n-title="pane.show" data-i18n-aria="pane.show" title="展开会话列表 (Ctrl+B)" aria-label="展开会话列表" aria-expanded="true" hidden>
               <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                 <rect x="1.7" y="2.7" width="12.6" height="10.6" rx="2.4" stroke="currentColor" stroke-width="1.3" />
                 <path d="M6.2 2.7v10.6" stroke="currentColor" stroke-width="1.3" />
@@ -161,7 +137,19 @@
               <span class="dot" id="status-dot"></span>
               <span id="status-text" data-i18n="status.starting">启动中</span>
             </div>
-            <button type="button" class="icon-button" id="toggle-right" data-i18n-title="progress.show" data-i18n-aria="progress.show" title="展开进度面板" aria-label="展开进度面板" aria-expanded="false">
+            <button type="button" class="icon-button" id="toggle-right" data-i18n-title="monitor.show" data-i18n-aria="monitor.show" title="任务监控 (Ctrl+Shift+S)" aria-label="任务监控" aria-expanded="false">
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M6.4 4.3h7.3M6.4 8h7.3M6.4 11.7h5.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
+                <path d="M1.8 4l.8.8 1.5-1.6M1.8 7.7l.8.8 1.5-1.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </button>
+            <button type="button" class="icon-button" id="toggle-terminal" data-i18n-title="terminal.show" data-i18n-aria="terminal.show" title="终端面板 (Ctrl+Shift+J)" aria-label="终端面板" aria-expanded="false">
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <rect x="1.7" y="2.7" width="12.6" height="10.6" rx="2.4" stroke="currentColor" stroke-width="1.3" />
+                <path d="M1.7 9.4h12.6" stroke="currentColor" stroke-width="1.3" />
+              </svg>
+            </button>
+            <button type="button" class="icon-button" id="toggle-tools" data-i18n-title="tools.show" data-i18n-aria="tools.show" title="侧边栏 (Ctrl+Shift+T)" aria-label="侧边栏" aria-expanded="false">
               <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                 <rect x="1.7" y="2.7" width="12.6" height="10.6" rx="2.4" stroke="currentColor" stroke-width="1.3" />
                 <path d="M9.8 2.7v10.6" stroke="currentColor" stroke-width="1.3" />
@@ -170,19 +158,21 @@
           </div>
         </header>
 
+        <div class="workarea-body">
+        <main class="main">
         <div class="center">
         <section class="messages" id="messages">
           <div class="empty">
             <div class="home-hero">
               <span class="home-mark" aria-hidden="true">
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-                  <rect width="24" height="24" rx="6" fill="url(#homeGrad)" />
+                  <rect width="24" height="24" rx="7" fill="url(#homeGrad)" />
                   <path d="M13.1 17.2l3.8-5.8 3.9 5.8z" fill="#fff" />
                   <path d="M4.2 17.2l6-10.3 6 10.3z" fill="#fff" />
                   <defs>
                     <linearGradient id="homeGrad" x1="12" y1="0" x2="12" y2="24" gradientUnits="userSpaceOnUse">
-                      <stop stop-color="#26292e" />
-                      <stop offset="1" stop-color="#101114" />
+                      <stop stop-color="#16a36a" />
+                      <stop offset="1" stop-color="#0d7a4d" />
                     </linearGradient>
                   </defs>
                 </svg>
@@ -198,11 +188,6 @@
             <textarea id="prompt" rows="1" data-i18n-placeholder="composer.placeholder" placeholder="描述交给 Altiora 的任务" spellcheck="false"></textarea>
             <div class="composer-actions">
               <div class="chips">
-                <button type="button" class="icon-button chip-plus" id="composer-workspace" data-i18n-title="composer.workspace" data-i18n-aria="composer.workspace" title="切换工作区" aria-label="切换工作区">
-                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                    <path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-                  </svg>
-                </button>
                 <button type="button" class="chip" id="mode-chip" data-i18n-title="composer.mode" title="权限模式">默认</button>
                 <button type="button" class="chip" id="model-chip" data-i18n-title="composer.model" title="当前模型">model</button>
               </div>
@@ -220,69 +205,173 @@
               </div>
             </div>
           </div>
-          <div class="composer-hint" data-i18n="composer.hint">Enter 发送，Shift+Enter 换行</div>
+          <div class="composer-foot">
+            <span class="composer-ws" id="composer-ws">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M2 4.5h4l1.5 1.5H14v7H2z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" />
+              </svg>
+              <span id="composer-ws-name">未指定工作区</span>
+            </span>
+            <span class="composer-hint" data-i18n="composer.hint">Enter 发送，Shift+Enter 换行</span>
+          </div>
         </form>
         </div>
+
+        <section class="terminal" id="terminal" hidden>
+          <div class="terminal-head">
+            <span class="terminal-title" data-i18n="terminal.title">终端</span>
+            <span class="terminal-path" id="terminal-path"></span>
+            <button type="button" class="icon-button tiny" id="close-terminal" data-i18n-title="terminal.hide" data-i18n-aria="terminal.hide" title="收起终端面板" aria-label="收起终端面板">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+              </svg>
+            </button>
+          </div>
+          <pre class="terminal-body" id="terminal-body" aria-live="polite"></pre>
+          <form class="terminal-input" id="terminal-form">
+            <span class="terminal-prompt" aria-hidden="true">PS&gt;</span>
+            <input id="terminal-input" type="text" spellcheck="false" autocomplete="off" data-i18n-placeholder="terminal.placeholder" placeholder="输入 PowerShell 命令，Enter 执行" aria-label="终端输入" />
+          </form>
+        </section>
       </main>
 
-      <aside class="rightbar" id="rightbar">
-        <div class="rightbar-head">
-          <span class="rightbar-title" data-i18n="progress">进度</span>
-          <button type="button" class="icon-button tiny" id="close-right" data-i18n-title="panel.hide" data-i18n-aria="panel.hide" title="收起面板" aria-label="收起面板">
-            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
-            </svg>
-          </button>
-        </div>
+      <div class="pane-resizer" id="pane-resizer" role="separator" aria-orientation="vertical" data-i18n-title="pane.resize" data-i18n-aria="pane.resize" title="拖动调整面板宽度" aria-label="拖动调整面板宽度"></div>
 
+      <aside class="rightbar" id="rightbar">
         <div class="rightbar-body">
-          <section class="panel-card" id="card-plan">
-            <div class="panel-card-head"><span data-i18n="plan">计划</span></div>
-            <div class="panel-card-body" id="plan-body">
+          <section class="panel-section" id="card-env">
+            <div class="panel-section-title"><span data-i18n="monitor.env">环境信息</span></div>
+            <div class="panel-section-body" id="env-body">
+              <div class="env-row">
+                <span class="row-ico" aria-hidden="true">
+                  <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="4.4" y="4.4" width="7.2" height="7.2" rx="1.6" />
+                    <path d="M6.4 2.2v2.2M9.6 2.2v2.2M6.4 11.6v2.2M9.6 11.6v2.2M2.2 6.4h2.2M2.2 9.6h2.2M11.6 6.4h2.2M11.6 9.6h2.2" />
+                  </svg>
+                </span>
+                <span class="env-label" data-i18n="monitor.model">模型</span>
+                <span class="env-value" id="env-model">-</span>
+              </div>
+              <div class="env-row">
+                <span class="row-ico" aria-hidden="true">
+                  <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+                    <ellipse cx="8" cy="4.3" rx="4.7" ry="1.9" />
+                    <path d="M3.3 4.3v7.4c0 1 2.1 1.9 4.7 1.9s4.7-.9 4.7-1.9V4.3M3.3 8c0 1 2.1 1.9 4.7 1.9s4.7-.9 4.7-1.9" />
+                  </svg>
+                </span>
+                <span class="env-label" data-i18n="monitor.window">上下文</span>
+                <span class="env-value" id="env-window">-</span>
+              </div>
+              <div class="env-row">
+                <span class="row-ico" aria-hidden="true">
+                  <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M8 2.2 12.9 4v3.6c0 2.9-2 5-4.9 6.2-2.9-1.2-4.9-3.3-4.9-6.2V4z" />
+                  </svg>
+                </span>
+                <span class="env-label" data-i18n="monitor.permission">权限</span>
+                <span class="env-value" id="env-permission">-</span>
+              </div>
+              <div class="env-row">
+                <span class="row-ico" aria-hidden="true">
+                  <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M8 2.5 13.3 5.2 8 7.9 2.7 5.2 8 2.5Z" />
+                    <path d="M2.7 8.3 8 11l5.3-2.7" />
+                  </svg>
+                </span>
+                <span class="env-label" data-i18n="monitor.workMode">模式</span>
+                <span class="env-value" id="env-workmode">-</span>
+              </div>
+              <div class="env-row">
+                <span class="row-ico" aria-hidden="true">
+                  <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M2.2 4.6h4l1.4 1.5h6.2v6.7H2.2z" />
+                  </svg>
+                </span>
+                <span class="env-label" data-i18n="monitor.workspace">工作区</span>
+                <span class="env-value" id="env-workspace">-</span>
+              </div>
+              <div class="skill-chips" id="skill-chips"></div>
+            </div>
+          </section>
+
+          <section class="panel-section" id="card-git">
+            <div class="panel-section-title"><span data-i18n="monitor.git">Git</span></div>
+            <div class="panel-section-body" id="git-body">
+              <div class="env-row">
+                <span class="row-ico" aria-hidden="true">
+                  <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="4.2" cy="3.8" r="1.6" />
+                    <circle cx="4.2" cy="12.2" r="1.6" />
+                    <circle cx="11.8" cy="3.8" r="1.6" />
+                    <path d="M4.2 5.4v5.2M11.8 5.4c0 3-2.6 3.4-5.4 4.2" />
+                  </svg>
+                </span>
+                <span class="env-label" data-i18n="monitor.branch">分支</span>
+                <span class="env-value" id="git-branch">-</span>
+              </div>
+              <div class="env-row" id="git-changes-row">
+                <span class="row-ico" aria-hidden="true">
+                  <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3.2 5.6h4.2M5.3 3.5v4.2M8.6 10.9h4.2" />
+                  </svg>
+                </span>
+                <span class="env-label" data-i18n="monitor.changes">变更</span>
+                <span class="env-value" id="git-changes">-</span>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel-section" id="card-agents">
+            <div class="panel-section-title"><span data-i18n="monitor.agents">子智能体</span></div>
+            <div class="panel-section-body" id="agents-body">
+              <div class="panel-muted" data-i18n="agents.none">暂无子智能体。</div>
+            </div>
+          </section>
+
+          <section class="panel-section" id="card-plan">
+            <div class="panel-section-title"><span data-i18n="plan">计划</span></div>
+            <div class="panel-section-body" id="plan-body">
               <div class="panel-muted" data-i18n="plan.empty">复杂任务会先制定计划再执行。</div>
             </div>
           </section>
 
-          <section class="panel-card" id="card-files">
-            <button type="button" class="panel-card-head toggle" id="files-toggle" aria-expanded="true">
-              <span data-i18n="files.working">工作文件</span><span class="chev" aria-hidden="true">▾</span>
-            </button>
-            <div class="panel-card-body" id="files-body">
-              <div class="files-group">
-                <div class="files-group-head">
-                  <span data-i18n="files.result">结果文件</span>
-                  <button type="button" class="icon-button tiny" id="open-folder" data-i18n-title="files.openFolder" data-i18n-aria="files.openFolder" title="打开工作区文件夹" aria-label="打开工作区文件夹">
-                    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                      <path d="M2 4.5h4l1.5 1.5H14v7H2z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" />
-                    </svg>
-                  </button>
-                </div>
-                <div class="file-list" id="result-files">
-                  <div class="panel-muted" data-i18n="files.none">还没有触碰任何文件。</div>
-                </div>
-              </div>
-              <div class="files-group">
-                <div class="files-group-head"><span data-i18n="files.workspace">工作区</span></div>
-                <div class="tree" id="tree"></div>
+          <section class="panel-section" id="card-files">
+            <div class="panel-section-title">
+              <span data-i18n="monitor.outputs">产出</span>
+              <button type="button" class="icon-button tiny" id="open-folder" data-i18n-title="files.openFolder" data-i18n-aria="files.openFolder" title="打开工作区文件夹" aria-label="打开工作区文件夹">
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M2 4.5h4l1.5 1.5H14v7H2z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" />
+                </svg>
+              </button>
+            </div>
+            <div class="panel-section-body" id="files-body">
+              <div class="file-list" id="result-files">
+                <div class="panel-muted" data-i18n="files.none">还没有触碰任何文件。</div>
               </div>
             </div>
           </section>
 
-          <section class="panel-card" id="card-skills">
-            <button type="button" class="panel-card-head toggle" id="skills-toggle" aria-expanded="true">
-              <span data-i18n="skillsConnections">技能与连接</span><span class="chev" aria-hidden="true">▾</span>
+          <section class="panel-section" id="card-tree">
+            <button type="button" class="panel-section-title toggle" id="files-toggle" aria-expanded="true">
+              <span data-i18n="files.workspace">工作区</span><span class="chev" aria-hidden="true">▾</span>
             </button>
-            <div class="panel-card-body" id="skills-body">
-              <div class="skill-chips" id="skill-chips">
-                <span class="skill-chip" data-i18n="chip.loop">代理循环</span>
-                <span class="skill-chip" data-i18n="chip.permissions">权限</span>
-                <span class="skill-chip" data-i18n="chip.sessions">会话</span>
-              </div>
+            <div class="panel-section-body">
+              <div class="tree" id="tree"></div>
             </div>
           </section>
         </div>
       </aside>
+
+      <aside class="toolsbar" id="toolsbar">
+        <div class="toolsbar-body" id="tools-body"></div>
+      </aside>
+      </div>
+      </div>
+      </div>
     </div>
+
+    <div class="ctx-menu" id="ctx-menu" role="menu" hidden></div>
+    <div class="ws-card" id="ws-card" hidden></div>
 
     <div class="modal-backdrop" id="preview" hidden>
       <div class="modal preview-modal">
@@ -301,6 +390,69 @@
         <div class="modal-actions">
           <button type="button" class="ghost" id="deny" data-i18n="deny">拒绝</button>
           <button type="button" id="approve" data-i18n="approve">批准</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-backdrop" id="delete-confirm" hidden>
+      <div class="modal">
+        <div class="modal-title" data-i18n="delete.title">删除会话</div>
+        <div class="modal-body" id="delete-body"></div>
+        <div class="modal-actions">
+          <button type="button" class="ghost" id="delete-cancel" data-i18n="cancel">取消</button>
+          <button type="button" class="danger" id="delete-confirm-btn" data-i18n="delete.confirm">删除</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-backdrop" id="quick-open" hidden>
+      <div class="modal qo-modal">
+        <div class="modal-title" data-i18n="tools.openFile">打开工作区文件</div>
+        <input id="qo-input" class="ws-name-input" type="text" data-i18n-placeholder="tools.qoPlaceholder" placeholder="输入文件名过滤…" />
+        <div class="qo-list" id="qo-list"></div>
+        <div class="modal-actions">
+          <button type="button" class="ghost" id="qo-close" data-i18n="close">关闭</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-backdrop" id="ws-dialog" hidden>
+      <div class="modal ws-modal">
+        <div class="modal-title-row">
+          <div class="modal-title" id="ws-dialog-title">新建工作区</div>
+          <button type="button" class="icon-button tiny" id="ws-close" title="关闭" aria-label="关闭">
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+            </svg>
+          </button>
+        </div>
+        <div class="ws-form">
+          <div class="ws-field">
+            <span class="ws-label" data-i18n="wsDialog.folder">源文件夹</span>
+            <button type="button" class="ws-folder-zone" id="ws-folder-zone">
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M2 4.5h4l1.5 1.5H14v7H2z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" />
+                <path d="M8 7.5v3M6.5 9h3" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
+              </svg>
+              <span id="ws-folder-text">点击添加可读写文件夹</span>
+            </button>
+          </div>
+          <div class="ws-field">
+            <span class="ws-label" data-i18n="wsDialog.name">工作区名称</span>
+            <input id="ws-name" class="ws-name-input" type="text" data-i18n-placeholder="wsDialog.namePlaceholder" placeholder="输入名称…" />
+          </div>
+          <div class="ws-field">
+            <span class="ws-label" data-i18n="wsDialog.icon">工作区图标</span>
+            <div class="ws-icon-grid" id="ws-icon-grid"></div>
+          </div>
+          <div class="ws-field">
+            <span class="ws-label" data-i18n="wsDialog.color">工作区颜色</span>
+            <div class="ws-color-grid" id="ws-color-grid"></div>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="ghost" id="ws-cancel" data-i18n="cancel">取消</button>
+          <button type="button" id="ws-create">创建</button>
         </div>
       </div>
     </div>
@@ -333,6 +485,21 @@
               <button type="button" class="mode-tab" data-theme-choice="dark" data-i18n="settings.dark">深色</button>
             </div>
           </div>
+          <div class="settings-row">
+            <span class="settings-label" data-i18n="settings.font">字体</span>
+            <div class="seg" id="font-seg">
+              <button type="button" class="mode-tab" data-font-choice="sans" data-i18n="settings.fontSans">非衬线</button>
+              <button type="button" class="mode-tab" data-font-choice="serif" data-i18n="settings.fontSerif">衬线</button>
+            </div>
+          </div>
+          <div class="settings-row">
+            <span class="settings-label" data-i18n="settings.memory">全局记忆</span>
+            <span class="memory-actions">
+              <button type="button" id="memory-export" data-i18n="settings.memoryExport">导出</button>
+              <button type="button" id="memory-import" data-i18n="settings.memoryImport">导入</button>
+            </span>
+          </div>
+          <div class="memory-hint" id="memory-hint"></div>
         </div>
         <div class="modal-actions">
           <button type="button" class="ghost" id="settings-close" data-i18n="close">关闭</button>
@@ -342,20 +509,69 @@
 
     <div class="modal-backdrop" id="schedules" hidden>
       <div class="modal sched-modal">
-        <div class="modal-title" data-i18n="sched.title">定时计划</div>
-        <div class="sched-list" id="sched-list"></div>
-        <div class="sched-form">
-          <input id="sched-name" type="text" data-i18n-placeholder="sched.name" placeholder="名称" />
-          <input id="sched-cron" type="text" data-i18n-placeholder="sched.cron" placeholder="Cron（5 段）" />
-          <textarea id="sched-prompt" rows="2" data-i18n-placeholder="sched.prompt" placeholder="提示词"></textarea>
-          <input id="sched-allow" type="text" data-i18n-placeholder="sched.allow" placeholder="允许规则（逗号分隔）" />
-          <div class="sched-form-actions">
-            <span class="panel-muted" data-i18n="sched.hint">以 unattended 策略无头执行；仅允许规则内的写入会执行。</span>
-            <button type="button" id="sched-add" data-i18n="sched.add">添加</button>
+        <div class="modal-title" data-i18n="sched.title">自动化</div>
+        <div class="sched-tabs" role="tablist">
+          <button type="button" class="sched-tab active" id="sched-tab-list" role="tab" aria-selected="true" data-i18n="sched.tabs.list">自动化</button>
+          <button type="button" class="sched-tab" id="sched-tab-tpl" role="tab" aria-selected="false" data-i18n="sched.tabs.templates">模板</button>
+        </div>
+        <div class="sched-pane" id="sched-pane-list">
+          <div class="sched-list" id="sched-list"></div>
+          <div class="sched-form">
+            <input id="sched-name" type="text" data-i18n-placeholder="sched.name" placeholder="名称" />
+            <input id="sched-cron" type="text" data-i18n-placeholder="sched.cron" placeholder="Cron（5 段）" />
+            <textarea id="sched-prompt" rows="2" data-i18n-placeholder="sched.prompt" placeholder="提示词"></textarea>
+            <input id="sched-allow" type="text" data-i18n-placeholder="sched.allow" placeholder="允许规则（逗号分隔）" />
+            <div class="sched-form-actions">
+              <span class="panel-muted" data-i18n="sched.hint">以 unattended 策略无头执行；仅允许规则内的写入会执行。</span>
+              <button type="button" id="sched-add" data-i18n="sched.add">添加</button>
+            </div>
           </div>
+        </div>
+        <div class="sched-pane" id="sched-pane-tpl" hidden>
+          <div class="tpl-grid" id="tpl-grid"></div>
         </div>
         <div class="modal-actions">
           <button type="button" class="ghost" id="sched-close" data-i18n="close">关闭</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-backdrop" id="sched-tpl" hidden>
+      <div class="modal sched-tpl-modal">
+        <div class="modal-title-row">
+          <div class="modal-title" data-i18n="tpl.createTitle">从模板创建自动化</div>
+          <button type="button" class="icon-button" id="sched-tpl-close" data-i18n-aria="close" aria-label="关闭">×</button>
+        </div>
+        <div class="sched-tpl-sub" data-i18n="tpl.createSub">设置执行时间、工作内容和任务组织方式。</div>
+        <div class="sched-tpl-body">
+          <div class="sched-tpl-left">
+            <div class="sched-tpl-name" id="sched-tpl-name"></div>
+            <div class="sched-tpl-desc" id="sched-tpl-desc"></div>
+            <div class="sched-tpl-note" data-i18n="tpl.note"></div>
+            <textarea class="sched-tpl-prompt" id="sched-tpl-prompt" spellcheck="false"></textarea>
+          </div>
+          <div class="sched-tpl-right">
+            <div class="tpl-field">
+              <span class="tpl-label" data-i18n="tpl.location">执行位置</span>
+              <label class="tpl-radio"><input type="radio" name="sched-tpl-loc" checked /> <span data-i18n="tpl.local">本地运行</span></label>
+              <div class="tpl-hint" id="sched-tpl-cwd"></div>
+              <label class="tpl-radio off"><input type="radio" name="sched-tpl-loc" disabled /> <span data-i18n="tpl.cloud">云端运行</span><span class="tpl-tag" data-i18n="tpl.unsupported">暂不支持</span></label>
+            </div>
+            <div class="tpl-field">
+              <span class="tpl-label" data-i18n="tpl.schedule">计划时间</span>
+              <input id="sched-tpl-cron" type="text" spellcheck="false" />
+              <div class="tpl-cadence" id="sched-tpl-cadence"></div>
+            </div>
+            <div class="tpl-field">
+              <span class="tpl-label" data-i18n="tpl.auth">执行授权</span>
+              <input id="sched-tpl-allow" type="text" spellcheck="false" data-i18n-placeholder="sched.allow" placeholder="允许规则（逗号分隔）" />
+              <div class="tpl-hint" data-i18n="tpl.authHint">留空表示只读；仅允许规则内的写入会执行。</div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="ghost" id="sched-tpl-cancel" data-i18n="tpl.cancel">取消</button>
+          <button type="button" id="sched-tpl-create" data-i18n="tpl.create">创建</button>
         </div>
       </div>
     </div>

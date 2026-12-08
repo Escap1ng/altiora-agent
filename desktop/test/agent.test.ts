@@ -25,6 +25,7 @@ function envFor(cwd: string, baseUrl: string): NodeJS.ProcessEnv {
     ALTIORA_API_KEY: "test-key",
     ALTIORA_BASE_URL: baseUrl,
     ALTIORA_MODEL: "test-model",
+    ALTIORA_CONFIG_DIR: join(cwd, ".config"),
     ALTIORA_DATA_DIR: join(cwd, ".data"),
     ALTIORA_WORKSPACE: cwd,
     ALTIORA_CONTEXT_WINDOW: "128000",

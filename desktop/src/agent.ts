@@ -3,7 +3,10 @@ import { Writable } from "node:stream";
 import { sessionDirFor, resolveAppPaths } from "../core-dist/config/paths.js";
 import { buildRuntime, prepareSession, type Runtime, type SessionSetup } from "../core-dist/cli/runtime.js";
 import { toHarnessError } from "../core-dist/core/errors.js";
-import { runAgent, type RunEvent, type StopReason } from "../core-dist/core/loop.js";
+import { runAgent, type LoopOptions, type RunEvent, type StopReason } from "../core-dist/core/loop.js";
+import { isWorkMode, withWorkMode, type WorkMode } from "../core-dist/core/modes.js";
+import { runPlanned } from "../core-dist/core/orchestrator.js";
+import { createSubagentRunner } from "../core-dist/core/subagent.js";
 import type { Message, Usage } from "../core-dist/core/types.js";
 import { deriveMessages } from "../core-dist/session/derive.js";
 import { fingerprintConfig } from "../core-dist/session/spec.js";
@@ -16,6 +19,8 @@ export interface ReadyState {
   contextWindowSource: "config" | "models" | "fallback";
   sessionId: string;
   permissionMode: string;
+  workMode: WorkMode;
+  memoryFile: string;
   version: string;
 }
 
@@ -31,6 +36,7 @@ export interface AgentOptions {
   env: NodeJS.ProcessEnv;
   version: string;
   send: (channel: string, payload: unknown) => void;
+  workMode?: WorkMode;
 }
 
 export type RunOutcome = { ok: true; stopReason: StopReason } | { ok: false; message: string };
@@ -46,7 +52,9 @@ export class AgentService {
   private history: Message[];
   private turn: number;
   private running: AbortController | undefined;
+  private resumePlan = false;
   private confirmSeq = 0;
+  private workMode: WorkMode;
   private readonly pendingConfirms = new Map<string, (approved: boolean) => void>();
 
   private constructor(options: AgentOptions, runtime: Runtime, session: SessionSetup) {
@@ -55,6 +63,7 @@ export class AgentService {
     this.session = session;
     this.history = session.history ?? [];
     this.turn = session.turn;
+    this.workMode = options.workMode ?? "main";
   }
 
   static async create(options: AgentOptions): Promise<AgentService> {
@@ -100,8 +109,14 @@ export class AgentService {
       contextWindowSource: this.runtime.contextWindowSource,
       sessionId: this.session.id,
       permissionMode: this.runtime.mode,
+      workMode: this.workMode,
+      memoryFile: resolveAppPaths(this.options.env).memoryFile,
       version: this.options.version,
     };
+  }
+
+  setWorkMode(mode: WorkMode): void {
+    this.workMode = mode;
   }
 
   isRunning(): boolean {
@@ -115,6 +130,10 @@ export class AgentService {
 
   sessions(): SessionSummary[] {
     return listSessions(AgentService.directoryFor(this.options));
+  }
+
+  sessionDirectory(): string {
+    return AgentService.directoryFor(this.options);
   }
 
   abort(): void {
@@ -152,6 +171,7 @@ export class AgentService {
       this.session = setup;
       this.history = setup.history ?? [];
       this.turn = setup.turn;
+      this.resumePlan = true;
       return {
         ok: true,
         sessionId: setup.id,
@@ -179,6 +199,7 @@ export class AgentService {
     this.session = setup;
     this.history = [];
     this.turn = setup.turn;
+    this.resumePlan = false;
     return { ok: true, sessionId: setup.id, history: [] };
   }
 
@@ -190,16 +211,18 @@ export class AgentService {
     const {
       provider,
       registry,
-      subagentRegistry,
+      resolvedModels,
+      subagentTypes,
       permissions,
-      systemPrompt,
+      systemPrompt: baseSystemPrompt,
       estimator,
       config,
       contextWindow,
     } = this.runtime;
+    const systemPrompt = withWorkMode(baseSystemPrompt, this.workMode);
 
     try {
-      const result = await runAgent(prompt, {
+      const loopOptions: LoopOptions = {
         provider,
         registry,
         permissions,
@@ -227,28 +250,52 @@ export class AgentService {
         },
         contextWindow,
         reserveOutputTokens: config.reserveOutputTokens,
+        subagentConcurrency: config.subagents.maxConcurrency,
         confirm: (request) => this.askConfirm(request),
-        runSubagent: async (subPrompt: string) => {
-          const nested = await runAgent(subPrompt, {
-            provider,
-            registry: subagentRegistry,
-            permissions,
-            model: config.model,
+        runSubagent: async (request, call) => {
+          const runner = createSubagentRunner({
             cwd: this.options.cwd,
             platform: process.platform,
             signal: controller.signal,
-            maxSteps: Math.min(config.maxSteps, 20),
-            maxToolCallsPerStep: config.maxToolCallsPerStep,
-            maxOutputChars: config.maxOutputChars,
-            bash: config.tools.bash,
-            retry: config.retry,
+            registry,
+            permissions,
+            baseSystemPrompt: systemPrompt,
+            config,
+            resolveModel: (role) => resolvedModels[role],
+            types: subagentTypes,
             hooks: config.hooks,
-            systemPrompt,
+            checkpoints: {
+              directory: AgentService.directoryFor(this.options),
+              sessionId: this.session.id,
+              workspace: this.options.cwd,
+              platform: process.platform,
+            },
+            confirm: (request) => this.askConfirm(request),
+            onEvent: (event) => this.options.send("altiora:event", event),
+            sessionDirectory: AgentService.directoryFor(this.options),
+            parentSessionId: this.session.id,
+            harnessVersion: this.options.version,
           });
-          return { text: nested.text, isError: nested.stopReason !== "completed" };
+          const nested = await runner(request, call);
+          return { text: nested.text, isError: nested.isError };
         },
         onEvent: (event: RunEvent) => this.options.send("altiora:event", event),
-      });
+      };
+
+      const result =
+        config.strategy === "plan-execute"
+          ? await runPlanned(prompt, loopOptions, {
+              planner: config.planner,
+              plannerModel: {
+                provider: resolvedModels.planner.provider,
+                model: resolvedModels.planner.model,
+                contextWindow: resolvedModels.planner.contextWindow,
+              },
+              executorModel: { provider, model: config.model, contextWindow },
+              resume: this.resumePlan,
+            })
+          : await runAgent(prompt, loopOptions);
+      this.resumePlan = false;
 
       this.history = result.messages;
       this.turn += 1;

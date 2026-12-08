@@ -1,35 +1,56 @@
 import { STRINGS } from "./i18n.js";
+import { AUTOMATION_TEMPLATES } from "./automation-templates.js";
+import { closeMenu, isMenuOpen, openMenu } from "./ctx-menu.js";
+import { bindCard, hideCard } from "./ws-card.js";
+import { clearSessionsCache, customizeWorkspace, initWorkspaces, renderWorkspaces, upsertWorkspace, workspaceMeta, WS_COLORS, WS_ICONS } from "./workspaces.js";
 
 const api = window.altiora;
 const $ = (s) => document.querySelector(s);
 
 const shellEl = $(".shell");
+const leftEl = $("#left");
+const edgePaneEl = $("#edge-pane");
 const toggleSidebarEl = $("#toggle-sidebar");
 const collapseSidebarEl = $("#collapse-sidebar");
 const toggleRightEl = $("#toggle-right");
-const closeRightEl = $("#close-right");
+const rightbarEl = $("#rightbar");
+const toolsbarEl = $("#toolsbar");
+const paneResizerEl = $("#pane-resizer");
+const terminalEl = $("#terminal");
+const terminalBodyEl = $("#terminal-body");
+const terminalFormEl = $("#terminal-form");
+const terminalInputEl = $("#terminal-input");
+const terminalPathEl = $("#terminal-path");
+const toggleTerminalEl = $("#toggle-terminal");
+const closeTerminalEl = $("#close-terminal");
 const treeEl = $("#tree");
 const resultFilesEl = $("#result-files");
 const planBodyEl = $("#plan-body");
 const skillChipsEl = $("#skill-chips");
+const agentsBodyEl = $("#agents-body");
 const openFolderEl = $("#open-folder");
 const filesToggleEl = $("#files-toggle");
-const skillsToggleEl = $("#skills-toggle");
+const envModelEl = $("#env-model");
+const envWindowEl = $("#env-window");
+const envPermissionEl = $("#env-permission");
+const envWorkspaceEl = $("#env-workspace");
+const gitBranchEl = $("#git-branch");
+const gitChangesEl = $("#git-changes");
 const previewEl = $("#preview");
 const previewPathEl = $("#preview-path");
 const previewBodyEl = $("#preview-body");
 const previewCloseEl = $("#preview-close");
 const messagesEl = $("#messages");
 const composerEl = $("#composer");
+const composerWsEl = $("#composer-ws");
+const composerWsNameEl = $("#composer-ws-name");
 const promptEl = $("#prompt");
 const sendEl = $("#send");
 const abortEl = $("#abort");
-const sessionsEl = $("#sessions");
-const tasksEl = $("#tasks");
+const pinnedEl = $("#pinned");
+const pinnedSectionEl = $("#pinned-section");
 const newSessionEl = $("#new-session");
 const pickWorkspaceEl = $("#pick-workspace");
-const composerWorkspaceEl = $("#composer-workspace");
-const projectToggleEl = $("#project-toggle");
 const wsSearchEl = $("#ws-search");
 const wsSearchBoxEl = $("#ws-search-box");
 const wsSearchInputEl = $("#ws-search-input");
@@ -37,11 +58,17 @@ const wsSortEl = $("#ws-sort");
 let sessionFilter = "";
 let sessionSort = "recent";
 const sessionTitleEl = $("#session-title");
-const workspaceNameEl = $("#workspace-name");
+const workspacesToggleEl = $("#workspaces-toggle");
+const workspacesSectionEl = $("#workspaces-section");
+const workspacesProjectEl = $("#workspaces-project");
+const pinnedWorkspacesEl = $("#pinned-workspaces");
+const deleteConfirmEl = $("#delete-confirm");
+const deleteBodyEl = $("#delete-body");
+const deleteCancelEl = $("#delete-cancel");
+const deleteConfirmBtnEl = $("#delete-confirm-btn");
 const statusDotEl = $("#status-dot");
 const statusTextEl = $("#status-text");
 const versionEl = $("#version");
-const themeToggleEl = $("#theme-toggle");
 const modeChipEl = $("#mode-chip");
 const modelChipEl = $("#model-chip");
 const modalEl = $("#modal");
@@ -55,11 +82,30 @@ const infoBodyEl = $("#info-body");
 const infoCloseEl = $("#info-close");
 const settingsEl = $("#settings");
 const settingsCloseEl = $("#settings-close");
+const memoryExportEl = $("#memory-export");
+const memoryImportEl = $("#memory-import");
+const memoryHintEl = $("#memory-hint");
+let memoryFilePath = "";
 const langTabs = Array.from(document.querySelectorAll("#lang-seg .mode-tab"));
 const themeSegTabs = Array.from(document.querySelectorAll("#theme-seg .mode-tab"));
+const fontSegTabs = Array.from(document.querySelectorAll("#font-seg .mode-tab"));
+
+const actions = {
+  newSession: () => newSessionEl.click(),
+  searchSessions: () => wsSearchEl.click(),
+  togglePane: () => setSidebar(shellEl.classList.contains("sidebar-collapsed")),
+  toggleMonitor: () => setRightPanel(!shellEl.classList.contains("right-open")),
+  openSettings: () => {
+    applyI18n();
+    memoryHintEl.textContent = memoryFilePath;
+    settingsEl.hidden = false;
+    settingsCloseEl.focus();
+  },
+};
 
 let busy = false;
 let currentSessionId = "";
+let currentWorkspacePath = "";
 let currentMode = "default";
 let pendingConfirm = null;
 let run = null;
@@ -67,7 +113,10 @@ let stepAssistant = null;
 let stepReasoning = null;
 let runTimerId = 0;
 let treeLoaded = false;
-let sidebarBeforeRight = true;
+let currentPlan = null;
+let lastTodos = null;
+const agents = new Map();
+const subagentCards = new Map();
 const toolRows = new Map();
 const pendingWrites = new Map();
 const resultFiles = new Map();
@@ -79,9 +128,24 @@ const SIDEBAR_KEY = "altiora.sidebar";
 const RIGHT_KEY = "altiora.rightPanel";
 const THEME_KEY = "altiora.theme";
 const LANG_KEY = "altiora.lang";
+const FONT_KEY = "altiora.font";
+const PINS_KEY = "altiora.pins";
 
-// Left/right panel linkage is kept but not wired for now; flip to true to re-enable.
-const PANEL_LINKAGE = false;
+function pinnedIds() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PINS_KEY) ?? "[]");
+    return new Set(Array.isArray(raw) ? raw.filter((id) => typeof id === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
+function togglePin(id) {
+  const pins = pinnedIds();
+  if (pins.has(id)) pins.delete(id);
+  else pins.add(id);
+  localStorage.setItem(PINS_KEY, JSON.stringify([...pins]));
+  void refreshSessions();
+}
 
 /* ---------- i18n ---------- */
 let lang = localStorage.getItem(LANG_KEY) === "en" ? "en" : "zh";
@@ -100,12 +164,19 @@ function applyI18n() {
   for (const el of document.querySelectorAll("[data-i18n-title]")) el.title = t(el.dataset.i18nTitle);
   for (const el of document.querySelectorAll("[data-i18n-aria]")) el.setAttribute("aria-label", t(el.dataset.i18nAria));
   for (const el of document.querySelectorAll("[data-i18n-placeholder]")) el.placeholder = t(el.dataset.i18nPlaceholder);
-  for (const el of document.querySelectorAll(".suggestion[data-sug]")) el.dataset.prompt = t(`sug${el.dataset.sug}.prompt`);
-  renderHomeSuggestions();
   applyModeUI(currentMode);
   for (const tab of langTabs) tab.classList.toggle("active", tab.dataset.lang === lang);
   const theme = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
   for (const tab of themeSegTabs) tab.classList.toggle("active", tab.dataset.themeChoice === theme);
+  const font = document.documentElement.dataset.font === "serif" ? "serif" : "sans";
+  for (const tab of fontSegTabs) tab.classList.toggle("active", tab.dataset.fontChoice === font);
+  if (!wsDialogEl.hidden) syncWsDialog();
+  workModeTopLabelEl.textContent = t(`workMode.${currentWorkMode}`);
+  renderTools();
+  renderAgents();
+  renderPlanView();
+  if (!schedPaneTplEl.hidden) renderTemplates();
+  if (!schedTplEl.hidden) syncTemplateDialog();
   for (const b of thinkBlocks) {
     if (b.details.open && b.text === "") b.label.textContent = t("think.thinking");
     else if (b.details.open) b.label.textContent = t("think.thinkingChars", { n: b.text.length.toLocaleString() });
@@ -123,80 +194,370 @@ function setLang(next) {
   if (treeLoaded) void loadTree();
 }
 
-/* ---------- theme ---------- */
+/* ---------- theme + font ---------- */
 function applyTheme(theme) {
   document.documentElement.dataset.theme = theme;
   localStorage.setItem(THEME_KEY, theme);
+  void api.setTitlebarTheme(theme);
   for (const tab of themeSegTabs) tab.classList.toggle("active", tab.dataset.themeChoice === theme);
 }
+function applyFont(font) {
+  const choice = font === "serif" ? "serif" : "sans";
+  document.documentElement.dataset.font = choice;
+  localStorage.setItem(FONT_KEY, choice);
+  for (const tab of fontSegTabs) tab.classList.toggle("active", tab.dataset.fontChoice === choice);
+}
 applyTheme(localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light");
-themeToggleEl.addEventListener("click", () =>
-  applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"),
-);
+applyFont(localStorage.getItem(FONT_KEY) === "sans" ? "sans" : "serif");
 
 /* ---------- settings ---------- */
-$("#open-settings").addEventListener("click", () => {
-  applyI18n();
-  settingsEl.hidden = false;
-  settingsCloseEl.focus();
-});
+$("#open-settings").addEventListener("click", () => actions.openSettings());
 settingsCloseEl.addEventListener("click", () => { settingsEl.hidden = true; });
 settingsEl.addEventListener("click", (e) => { if (e.target === settingsEl) settingsEl.hidden = true; });
 for (const tab of langTabs) tab.addEventListener("click", () => setLang(tab.dataset.lang));
 for (const tab of themeSegTabs) tab.addEventListener("click", () => applyTheme(tab.dataset.themeChoice));
+for (const tab of fontSegTabs) tab.addEventListener("click", () => applyFont(tab.dataset.fontChoice));
+memoryExportEl.addEventListener("click", async () => {
+  const r = await api.memoryExport();
+  if (r.canceled) return;
+  memoryHintEl.textContent = r.ok ? t("memory.exported", { path: r.path }) : r.message === "no global memory yet" ? t("memory.none") : r.message;
+});
+memoryImportEl.addEventListener("click", async () => {
+  const r = await api.memoryImport();
+  if (r.canceled) return;
+  memoryHintEl.textContent = r.ok ? t("memory.imported", { bytes: r.bytes, backup: r.backupPath ?? "-" }) : r.message;
+});
 
 /* ---------- panels ---------- */
+let peekTimer = 0;
 function setSidebar(open) {
-  if (PANEL_LINKAGE && open && shellEl.classList.contains("right-open")) setRightPanel(false);
+  if (open) setRightPanel(false);
   shellEl.classList.toggle("sidebar-collapsed", !open);
   toggleSidebarEl.hidden = open;
   toggleSidebarEl.setAttribute("aria-expanded", String(open));
   localStorage.setItem(SIDEBAR_KEY, open ? "open" : "collapsed");
+  if (open) clearPeek();
 }
 function setRightPanel(open) {
   if (open) {
-    if (PANEL_LINKAGE) {
-      sidebarBeforeRight = !shellEl.classList.contains("sidebar-collapsed");
-      shellEl.classList.add("sidebar-collapsed");
-      toggleSidebarEl.hidden = false;
-      toggleSidebarEl.setAttribute("aria-expanded", "false");
-    }
+    setToolsOpen(false);
     void loadTree();
-  } else if (PANEL_LINKAGE && sidebarBeforeRight) {
-    shellEl.classList.remove("sidebar-collapsed");
-    toggleSidebarEl.hidden = true;
-    toggleSidebarEl.setAttribute("aria-expanded", "true");
-    localStorage.setItem(SIDEBAR_KEY, "open");
   }
   shellEl.classList.toggle("right-open", open);
+  toggleRightEl.classList.toggle("active", open);
   toggleRightEl.setAttribute("aria-expanded", String(open));
-  const key = open ? "progress.hide" : "progress.show";
+  const key = open ? "monitor.hide" : "monitor.show";
   toggleRightEl.title = t(key);
   toggleRightEl.setAttribute("aria-label", t(key));
   localStorage.setItem(RIGHT_KEY, open ? "open" : "closed");
 }
-setSidebar(localStorage.getItem(SIDEBAR_KEY) !== "collapsed");
-if (localStorage.getItem(RIGHT_KEY) === "open") setRightPanel(true);
 
-toggleSidebarEl.addEventListener("click", () => setSidebar(true));
-collapseSidebarEl.addEventListener("click", () => setSidebar(false));
-toggleRightEl.addEventListener("click", () => setRightPanel(!shellEl.classList.contains("right-open")));
-closeRightEl.addEventListener("click", () => setRightPanel(false));
+/* ---------- tools panel ---------- */
+const toggleToolsEl = $("#toggle-tools");
+const toolsBodyEl = $("#tools-body");
+const quickOpenEl = $("#quick-open");
+const qoInputEl = $("#qo-input");
+const qoListEl = $("#qo-list");
+const qoCloseEl = $("#qo-close");
+const TOOLS_KEY = "altiora.tools";
+const TOOL_ICONS = {
+  openFile: "M2 4.5h4l1.5 1.5H14v7H2z M8 7.5v3M6.5 9h3",
+  folder: "M2 4.5h4l1.5 1.5H14v7H2z",
+  newTask: "M8 3v10M3 8h10",
+  monitor: "M1.7 2.7h12.6v10.6H1.7z M9.8 2.7v10.6",
+  skills: "M8 1.8l1.8 4 4.4.5-3.3 3 1 4.4L8 11.4l-3.9 2.3 1-4.4-3.3-3 4.4-.5z",
+  connections: "M8 2.4a5.6 5.6 0 100 11.2 5.6 5.6 0 000-11.2z M8 6a2 2 0 100 4 2 2 0 000-4z",
+};
+const TOOLS = [
+  { key: "openFile", kbd: "Ctrl+Alt+E", run: () => void openQuickOpen() },
+  { key: "folder", run: () => void api.openFolderAt(currentWorkspacePath) },
+  { key: "newTask", kbd: "Ctrl+N", run: () => void doNewSession() },
+  { key: "monitor", kbd: "Ctrl+Shift+S", run: () => { setToolsOpen(false); setRightPanel(true); } },
+  { key: "skills", run: () => showInfo(t("info.skills.title"), [t("info.skills.1"), t("info.skills.2")]) },
+  { key: "connections", run: () => showInfo(t("info.connections.title"), [t("info.connections.1"), t("info.connections.2")]) },
+];
+function renderTools() {
+  toolsBodyEl.replaceChildren();
+  for (const tool of TOOLS) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "tool-card";
+    const ico = document.createElement("span");
+    ico.className = "tool-card-ico";
+    ico.setAttribute("aria-hidden", "true");
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("width", "16");
+    svg.setAttribute("height", "16");
+    svg.setAttribute("viewBox", "0 0 16 16");
+    svg.setAttribute("fill", "none");
+    const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    p.setAttribute("d", TOOL_ICONS[tool.key]);
+    p.setAttribute("stroke", "currentColor");
+    p.setAttribute("stroke-width", "1.3");
+    p.setAttribute("stroke-linecap", "round");
+    p.setAttribute("stroke-linejoin", "round");
+    svg.append(p);
+    ico.append(svg);
+    const text = document.createElement("span");
+    text.className = "tool-card-text";
+    const ti = document.createElement("span");
+    ti.className = "tool-card-title";
+    ti.textContent = t(`tools.${tool.key}`);
+    const sub = document.createElement("span");
+    sub.className = "tool-card-sub";
+    sub.textContent = t(`tools.${tool.key}.sub`);
+    text.append(ti, sub);
+    b.append(ico, text);
+    if (tool.kbd !== undefined) {
+      const k = document.createElement("span");
+      k.className = "tool-kbd";
+      k.textContent = tool.kbd;
+      b.append(k);
+    }
+    b.addEventListener("click", tool.run);
+    toolsBodyEl.append(b);
+  }
+}
+function setToolsOpen(open) {
+  if (open) setRightPanel(false);
+  shellEl.classList.toggle("tools-open", open);
+  toggleToolsEl.classList.toggle("active", open);
+  toggleToolsEl.setAttribute("aria-expanded", String(open));
+  const key = open ? "tools.hide" : "tools.show";
+  toggleToolsEl.title = t(key);
+  toggleToolsEl.setAttribute("aria-label", t(key));
+  localStorage.setItem(TOOLS_KEY, open ? "open" : "closed");
+}
+toggleToolsEl.addEventListener("click", () => setToolsOpen(!shellEl.classList.contains("tools-open")));
 
-let folderAnimTimer = 0;
-projectToggleEl.addEventListener("click", () => {
-  const group = projectToggleEl.parentElement;
-  const collapsed = group.classList.toggle("collapsed");
-  projectToggleEl.setAttribute("aria-expanded", String(!collapsed));
-  window.clearTimeout(folderAnimTimer);
-  group.classList.remove("just-opened");
-  if (!collapsed) {
-    void group.offsetHeight;
-    group.classList.add("just-opened");
-    folderAnimTimer = window.setTimeout(() => group.classList.remove("just-opened"), 520);
+/* ---------- resizable side panel ---------- */
+
+const PANE_W_KEY = "altiora.paneWidth";
+const PANE_MIN_W = 240;
+const PANE_MAX_W = 560;
+
+function paneMaxW() {
+  return Math.min(PANE_MAX_W, Math.round(window.innerWidth * 0.6));
+}
+function clampPaneW(width) {
+  return Math.max(PANE_MIN_W, Math.min(paneMaxW(), Math.round(width)));
+}
+function setPaneW(width) {
+  shellEl.style.setProperty("--pane-w", `${clampPaneW(width)}px`);
+}
+const storedPaneW = Number.parseFloat(localStorage.getItem(PANE_W_KEY) ?? "");
+if (Number.isFinite(storedPaneW)) setPaneW(storedPaneW);
+
+let resizePane = null;
+let resizeStartX = 0;
+let resizeStartW = 0;
+let resizeW = 0;
+
+function resizablePaneEl() {
+  if (shellEl.classList.contains("right-open")) return rightbarEl;
+  if (shellEl.classList.contains("tools-open")) return toolsbarEl;
+  return null;
+}
+function onPaneResizeMove(event) {
+  if (resizePane === null) return;
+  resizeW = clampPaneW(resizeStartW + resizeStartX - event.clientX);
+  shellEl.style.setProperty("--pane-w", `${resizeW}px`);
+}
+function onPaneResizeEnd() {
+  if (resizePane === null) return;
+  resizePane = null;
+  shellEl.classList.remove("resizing");
+  window.removeEventListener("pointermove", onPaneResizeMove);
+  window.removeEventListener("pointerup", onPaneResizeEnd);
+  window.removeEventListener("pointercancel", onPaneResizeEnd);
+  localStorage.setItem(PANE_W_KEY, String(resizeW));
+}
+paneResizerEl.addEventListener("pointerdown", (event) => {
+  const pane = resizablePaneEl();
+  if (pane === null || event.button !== 0) return;
+  event.preventDefault();
+  resizePane = pane;
+  resizeStartX = event.clientX;
+  resizeStartW = pane.getBoundingClientRect().width;
+  resizeW = Math.round(resizeStartW);
+  shellEl.classList.add("resizing");
+  try {
+    paneResizerEl.setPointerCapture(event.pointerId);
+  } catch {
+    // synthetic pointers in tests cannot be captured
+  }
+  window.addEventListener("pointermove", onPaneResizeMove);
+  window.addEventListener("pointerup", onPaneResizeEnd);
+  window.addEventListener("pointercancel", onPaneResizeEnd);
+});
+
+/* ---------- bottom terminal ---------- */
+
+let terminalRunning = false;
+
+function appendTerminal(text, cls) {
+  if (text === "") return;
+  const span = document.createElement("span");
+  if (cls !== undefined) span.className = cls;
+  span.textContent = text;
+  terminalBodyEl.append(span);
+  while (terminalBodyEl.textContent.length > 160000 && terminalBodyEl.firstChild !== null) {
+    terminalBodyEl.firstChild.remove();
+  }
+  terminalBodyEl.scrollTop = terminalBodyEl.scrollHeight;
+}
+
+async function startTerminal() {
+  terminalBodyEl.replaceChildren();
+  terminalRunning = false;
+  const result = await api.terminalStart(currentWorkspacePath === "" ? undefined : currentWorkspacePath);
+  if (result?.ok !== true) {
+    appendTerminal(`${t("terminal.startFailed")}\n`, "terminal-note");
+    terminalInputEl.disabled = true;
+    return;
+  }
+  terminalRunning = true;
+  terminalInputEl.disabled = false;
+  terminalPathEl.textContent = result.cwd;
+  appendTerminal(`${result.shell} - ${result.cwd}\n`, "terminal-note");
+  terminalInputEl.focus();
+}
+
+function setTerminalOpen(open) {
+  terminalEl.hidden = !open;
+  toggleTerminalEl.classList.toggle("active", open);
+  toggleTerminalEl.setAttribute("aria-expanded", String(open));
+  const key = open ? "terminal.hide" : "terminal.show";
+  toggleTerminalEl.title = t(key);
+  toggleTerminalEl.setAttribute("aria-label", t(key));
+  if (!open) return;
+  if (!terminalRunning) void startTerminal();
+  else terminalInputEl.focus();
+}
+
+api.onTerminalData((chunk) => appendTerminal(chunk));
+api.onTerminalExit((code) => {
+  terminalRunning = false;
+  terminalInputEl.disabled = true;
+  appendTerminal(`\n[${t("terminal.exited")}${typeof code === "number" ? ` (${code})` : ""}]\n`, "terminal-note");
+});
+toggleTerminalEl.addEventListener("click", () => setTerminalOpen(terminalEl.hidden));
+closeTerminalEl.addEventListener("click", () => setTerminalOpen(false));
+terminalFormEl.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (!terminalRunning) return;
+  const line = terminalInputEl.value;
+  if (line.trim() === "") return;
+  appendTerminal(`PS> ${line}\n`, "terminal-echo");
+  terminalInputEl.value = "";
+  void api.terminalInput(line);
+});
+terminalInputEl.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    terminalFormEl.requestSubmit();
   }
 });
+
+let qoFiles = [];
+async function openQuickOpen() {
+  quickOpenEl.hidden = false;
+  qoInputEl.value = "";
+  qoListEl.replaceChildren();
+  qoInputEl.focus();
+  qoFiles = [];
+  const skip = new Set(["node_modules", ".git", "dist", "core-dist", ".tmp-shot"]);
+  const queue = [""];
+  while (queue.length > 0 && qoFiles.length < 400) {
+    const dir = queue.shift();
+    const r = await api.listDir(dir);
+    if (!r.ok) continue;
+    for (const e of r.entries) {
+      if (e.type === "dir") {
+        if (!skip.has(e.name)) queue.push(e.path);
+      } else {
+        qoFiles.push(e.path);
+      }
+      if (qoFiles.length >= 400) break;
+    }
+  }
+  renderQoList();
+}
+function renderQoList() {
+  const f = qoInputEl.value.trim().toLowerCase();
+  const hits = qoFiles.filter((p) => p.toLowerCase().includes(f)).slice(0, 80);
+  qoListEl.replaceChildren();
+  if (hits.length === 0) {
+    const n = document.createElement("div");
+    n.className = "qo-empty";
+    n.textContent = t("tools.qoEmpty");
+    qoListEl.append(n);
+    return;
+  }
+  for (const p of hits) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "qo-row";
+    b.textContent = p;
+    b.title = p;
+    b.addEventListener("click", () => { quickOpenEl.hidden = true; void openPreview(p); });
+    qoListEl.append(b);
+  }
+}
+function closeQuickOpen() { quickOpenEl.hidden = true; }
+qoCloseEl.addEventListener("click", closeQuickOpen);
+quickOpenEl.addEventListener("click", (e) => { if (e.target === quickOpenEl) closeQuickOpen(); });
+qoInputEl.addEventListener("input", renderQoList);
+
+setSidebar(localStorage.getItem(SIDEBAR_KEY) !== "collapsed");
+if (localStorage.getItem(RIGHT_KEY) === "open") setRightPanel(true);
+if (localStorage.getItem(TOOLS_KEY) === "open" && !shellEl.classList.contains("right-open")) setToolsOpen(true);
+
+/* ---------- fullscreen edge reveal ---------- */
+function clearPeek() {
+  window.clearTimeout(peekTimer);
+  leftEl.classList.remove("pane-peek");
+}
+function revealPane() {
+  window.clearTimeout(peekTimer);
+  leftEl.classList.add("pane-peek");
+}
+function schedulePeekHide() {
+  window.clearTimeout(peekTimer);
+  peekTimer = window.setTimeout(clearPeek, 350);
+}
+edgePaneEl.addEventListener("mouseenter", revealPane);
+leftEl.addEventListener("mouseenter", () => window.clearTimeout(peekTimer));
+leftEl.addEventListener("mouseleave", schedulePeekHide);
+document.addEventListener("mousedown", (e) => {
+  if (shellEl.classList.contains("fullscreen") && !leftEl.contains(e.target)) clearPeek();
+});
+api.onFullscreen((on) => {
+  shellEl.classList.toggle("fullscreen", on);
+  if (!on) clearPeek();
+});
+
+toggleSidebarEl.addEventListener("click", () => setSidebar(true));
+collapseSidebarEl.addEventListener("click", (e) => { e.stopPropagation(); setSidebar(false); });
+toggleRightEl.addEventListener("click", () => setRightPanel(!shellEl.classList.contains("right-open")));
+
+let folderAnimTimer = 0;
+function bindSectionToggle(btn, section, project) {
+  btn.addEventListener("click", () => {
+    const collapsed = section.classList.toggle("collapsed");
+    btn.setAttribute("aria-expanded", String(!collapsed));
+    window.clearTimeout(folderAnimTimer);
+    project.classList.remove("just-opened");
+    if (!collapsed) {
+      void project.offsetHeight;
+      project.classList.add("just-opened");
+      folderAnimTimer = window.setTimeout(() => project.classList.remove("just-opened"), 520);
+    }
+  });
+}
+bindSectionToggle(workspacesToggleEl, workspacesSectionEl, workspacesProjectEl);
 wsSearchEl.addEventListener("click", () => {
+  if (shellEl.classList.contains("sidebar-collapsed")) setSidebar(true);
   wsSearchBoxEl.hidden = !wsSearchBoxEl.hidden;
   if (!wsSearchBoxEl.hidden) wsSearchInputEl.focus();
   else { sessionFilter = ""; wsSearchInputEl.value = ""; void refreshSessions(); }
@@ -205,7 +566,8 @@ wsSearchInputEl.addEventListener("input", () => {
   sessionFilter = wsSearchInputEl.value.trim();
   void refreshSessions();
 });
-wsSortEl.addEventListener("click", () => {
+wsSortEl.addEventListener("click", (e) => {
+  e.stopPropagation();
   sessionSort = sessionSort === "recent" ? "name" : "recent";
   void refreshSessions();
 });
@@ -213,10 +575,6 @@ wsSortEl.addEventListener("click", () => {
 filesToggleEl.addEventListener("click", () => {
   const c = filesToggleEl.parentElement.classList.toggle("collapsed");
   filesToggleEl.setAttribute("aria-expanded", String(!c));
-});
-skillsToggleEl.addEventListener("click", () => {
-  const c = skillsToggleEl.parentElement.classList.toggle("collapsed");
-  skillsToggleEl.setAttribute("aria-expanded", String(!c));
 });
 openFolderEl.addEventListener("click", () => void api.openFolder(""));
 
@@ -228,12 +586,27 @@ const EXT_COLORS = {
   json: "#f59e0b", css: "#2f6bff", html: "#f97316",
   py: "#22c55e", rs: "#f97316", go: "#06b6d4",
 };
+function svgPathIcon(d) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("width", "15");
+  svg.setAttribute("height", "15");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("fill", "none");
+  const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  p.setAttribute("d", d);
+  p.setAttribute("stroke", "currentColor");
+  p.setAttribute("stroke-width", "1.3");
+  p.setAttribute("stroke-linecap", "round");
+  p.setAttribute("stroke-linejoin", "round");
+  svg.append(p);
+  return svg;
+}
 function fileIcon(name) {
   const ext = (name.split(".").pop() ?? "").toLowerCase();
   const ico = document.createElement("span");
   ico.className = "file-ico";
-  ico.style.background = EXT_COLORS[ext] ?? "#9aa0a6";
-  ico.textContent = ext.slice(0, 3).toUpperCase() || "F";
+  ico.style.color = EXT_COLORS[ext] ?? "#9aa0a6";
+  ico.append(svgPathIcon("M4.2 2.6h4.6l3 3v7.8H4.2zM8.6 2.6v3h3"));
   return ico;
 }
 
@@ -269,42 +642,126 @@ function resetResultFiles() {
   renderResultFiles();
 }
 
-/* ---------- plan + tasks ---------- */
-function renderTodos(input) {
-  const todos = typeof input === "object" && input !== null ? input.todos : undefined;
-  const list = Array.isArray(todos) ? todos : [];
-  tasksEl.replaceChildren();
+/* ---------- plan + agents ---------- */
+const TLS = ["pending", "in_progress", "completed", "failed", "blocked"];
+
+function planRow(status, label, note) {
+  const item = document.createElement("div");
+  item.className = `plan-item ${TLS.includes(status) ? status : "pending"}`;
+  const marker = document.createElement("span");
+  marker.className = "task-marker";
+  const ico = document.createElement("span");
+  ico.className = "plan-ico";
+  ico.setAttribute("aria-hidden", "true");
+  ico.append(marker);
+  const text = document.createElement("span");
+  text.className = "task-text";
+  if (note === undefined) {
+    text.textContent = label;
+  } else {
+    const title = document.createElement("div");
+    title.className = "plan-step-title";
+    title.textContent = label;
+    const sub = document.createElement("div");
+    sub.className = "plan-step-note";
+    sub.textContent = note;
+    text.append(title, sub);
+  }
+  item.append(ico, text);
+  return item;
+}
+
+function renderPlanView() {
   planBodyEl.replaceChildren();
+  if (currentPlan !== null) {
+    const goal = document.createElement("div");
+    goal.className = "plan-goal";
+    goal.textContent = currentPlan.goal;
+    const list = document.createElement("div");
+    list.className = "plan-list";
+    for (const step of currentPlan.steps) {
+      const status = step.status === "done" ? "completed" : step.status;
+      list.append(planRow(status, `${step.id}. ${step.title}`, step.instructions));
+    }
+    planBodyEl.append(goal, list);
+    return;
+  }
+  const todos = typeof lastTodos === "object" && lastTodos !== null ? lastTodos.todos : undefined;
+  const list = Array.isArray(todos) ? todos : [];
   if (list.length === 0) {
-    const e = document.createElement("div");
-    e.className = "session-empty";
-    e.textContent = t("tasks.none");
-    tasksEl.append(e);
-    const m = document.createElement("div");
-    m.className = "panel-muted";
-    m.textContent = t("plan.empty");
-    planBodyEl.append(m);
+    const muted = document.createElement("div");
+    muted.className = "panel-muted";
+    muted.textContent = t("plan.empty");
+    planBodyEl.append(muted);
     return;
   }
   const planList = document.createElement("div");
   planList.className = "plan-list";
   for (const todo of list) {
     if (typeof todo !== "object" || todo === null) continue;
-    const status = todo.status ?? "pending";
-    const item = document.createElement("div");
-    item.className = `task-item ${status}`;
-    const marker = document.createElement("span");
-    marker.className = "task-marker";
-    const text = document.createElement("span");
-    text.className = "task-text";
-    text.textContent = String(todo.content ?? "");
-    item.append(marker, text);
-    tasksEl.append(item);
-    const p = item.cloneNode(true);
-    p.className = `plan-item ${status}`;
-    planList.append(p);
+    planList.append(planRow(todo.status ?? "pending", String(todo.content ?? "")));
   }
   planBodyEl.append(planList);
+}
+
+function renderTodos(input) {
+  lastTodos = input;
+  renderPlanView();
+}
+
+function resetPlan() {
+  currentPlan = null;
+  lastTodos = null;
+  renderPlanView();
+}
+
+function agentStatus(status, stopReason) {
+  if (status === "running") return t("agent.running");
+  if (status === "completed") return t("agent.completed");
+  return t("agent.stopped", { reason: stopReason ?? status });
+}
+
+function renderAgents() {
+  agentsBodyEl.replaceChildren();
+  if (agents.size === 0) {
+    const muted = document.createElement("div");
+    muted.className = "panel-muted";
+    muted.textContent = t("agents.none");
+    agentsBodyEl.append(muted);
+    return;
+  }
+  for (const agent of agents.values()) {
+    const item = document.createElement("div");
+    item.className = `agent-item ${agent.status}`;
+    const ico = document.createElement("span");
+    ico.className = "row-ico";
+    ico.setAttribute("aria-hidden", "true");
+    ico.append(svgPathIcon("M3.2 5h9.6a1.6 1.6 0 0 1 1.6 1.6v4.8a1.6 1.6 0 0 1-1.6 1.6H3.2a1.6 1.6 0 0 1-1.6-1.6V6.6A1.6 1.6 0 0 1 3.2 5ZM8 2.6v2.4M5.6 8.6v.8M10.4 8.6v.8"));
+    const main = document.createElement("div");
+    main.className = "agent-main";
+    const line = document.createElement("div");
+    line.className = "agent-line";
+    const type = document.createElement("span");
+    type.className = "agent-type";
+    type.textContent = agent.type;
+    const status = document.createElement("span");
+    status.className = "agent-status";
+    status.textContent = agentStatus(agent.status, agent.stopReason);
+    line.append(type, status);
+    const desc = document.createElement("div");
+    desc.className = "agent-desc";
+    desc.textContent = agent.description;
+    desc.title = agent.description;
+    main.append(line, desc);
+    item.append(ico, main);
+    agentsBodyEl.append(item);
+  }
+}
+
+function resetAgents() {
+  agents.clear();
+  subagentCards.clear();
+  renderAgents();
 }
 
 /* ---------- skills chips ---------- */
@@ -319,13 +776,6 @@ function addUsedTool(name) {
 function resetUsedTools() {
   usedTools.clear();
   skillChipsEl.replaceChildren();
-  for (const key of ["chip.loop", "chip.permissions", "chip.sessions"]) {
-    const chip = document.createElement("span");
-    chip.className = "skill-chip";
-    chip.dataset.i18n = key;
-    chip.textContent = t(key);
-    skillChipsEl.append(chip);
-  }
 }
 
 /* ---------- file tree ---------- */
@@ -422,41 +872,20 @@ function setHome(on) {
     shellEl.classList.toggle("home", on);
   }
 }
-function renderHomeSuggestions() {
-  composerEl.querySelector(".suggestions")?.remove();
-  if (!shellEl.classList.contains("home")) return;
-  const sug = document.createElement("div");
-  sug.className = "suggestions";
-  for (const i of [1, 2, 3]) {
-    const chip = document.createElement("button");
-    chip.type = "button"; chip.className = "suggestion"; chip.dataset.sug = String(i);
-    chip.dataset.prompt = t(`sug${i}.prompt`);
-    chip.textContent = t(`sug${i}.label`);
-    sug.append(chip);
-  }
-  composerEl.append(sug);
-}
 function restoreEmpty() {
   messagesEl.replaceChildren();
   const empty = document.createElement("div");
   empty.className = "empty";
   const hero = document.createElement("div"); hero.className = "home-hero";
   const mark = document.createElement("span"); mark.className = "home-mark"; mark.setAttribute("aria-hidden", "true");
-  mark.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none"><rect width="24" height="24" rx="6" fill="url(#homeGradDyn)"/><path d="M13.1 17.2l3.8-5.8 3.9 5.8z" fill="#fff"/><path d="M4.2 17.2l6-10.3 6 10.3z" fill="#fff"/><defs><linearGradient id="homeGradDyn" x1="12" y1="0" x2="12" y2="24" gradientUnits="userSpaceOnUse"><stop stop-color="#26292e"/><stop offset="1" stop-color="#101114"/></linearGradient></defs></svg>';
+  mark.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none"><rect width="24" height="24" rx="7" fill="url(#homeGradDyn)"/><path d="M13.1 17.2l3.8-5.8 3.9 5.8z" fill="#fff"/><path d="M4.2 17.2l6-10.3 6 10.3z" fill="#fff"/><defs><linearGradient id="homeGradDyn" x1="12" y1="0" x2="12" y2="24" gradientUnits="userSpaceOnUse"><stop stop-color="#16a36a"/><stop offset="1" stop-color="#0d7a4d"/></linearGradient></defs></svg>';
   const slogan = document.createElement("h1"); slogan.className = "home-slogan"; slogan.textContent = t("home.slogan");
   hero.append(mark, slogan);
   const sub = document.createElement("p"); sub.className = "home-sub"; sub.textContent = t("home.sub");
   empty.append(hero, sub);
   messagesEl.append(empty);
   setHome(true);
-  renderHomeSuggestions();
 }
-document.addEventListener("click", (e) => {
-  const chip = e.target.closest(".suggestion");
-  if (chip === null || busy) return;
-  promptEl.value = chip.dataset.prompt ?? "";
-  autosize(); promptEl.focus();
-});
 function addUser(text) {
   const b = document.createElement("div"); b.className = "msg user"; b.textContent = text;
   stream().append(b); scrollDown();
@@ -606,6 +1035,24 @@ function addToolRow(name, input) {
   return { details: d, output, label };
 }
 
+function addSubagentCard(event) {
+  const d = document.createElement("details"); d.className = "subagent-row running";
+  const s = document.createElement("summary");
+  const dot = document.createElement("span"); dot.className = "tool-dot";
+  const label = document.createElement("span"); label.className = "tool-label";
+  const type = document.createElement("b"); type.textContent = event.subagentType;
+  label.append(type, document.createTextNode(` ${event.description}`));
+  const status = document.createElement("span"); status.className = "agent-status";
+  status.textContent = t("agent.running");
+  s.append(dot, label, status);
+  const output = document.createElement("div"); output.className = "tool-output";
+  output.textContent = t("tool.running");
+  d.append(s, output);
+  runBody().append(d);
+  subagentCards.set(event.id, { details: d, status, output, lines: [] });
+  scrollDown();
+}
+
 /* ---------- events ---------- */
 function handleEvent(event) {
   if (event.type === "step-start") { stepAssistant = null; stepReasoning = null; return; }
@@ -645,10 +1092,52 @@ function handleEvent(event) {
     if (typeof event.durationMs === "number") {
       target.label.append(document.createTextNode(` · ${(event.durationMs / 1000).toFixed(1)}s`));
     }
+    scheduleGitRefresh();
     return;
   }
   if (event.type === "step-end") { collapseReasoning(stepReasoning); return; }
-  if (event.type === "compaction") addNotice(t("notice.compaction", { before: event.tokensBefore, after: event.tokensAfter }));
+  if (event.type === "context-mask") {
+    addNotice(t("notice.masked", { n: event.maskedCount, before: event.tokensBefore, after: event.tokensAfter }));
+    return;
+  }
+  if (event.type === "compaction") { addNotice(t("notice.compaction", { before: event.tokensBefore, after: event.tokensAfter })); return; }
+  if (event.type === "subagent-start") {
+    agents.set(event.id, { id: event.id, type: event.subagentType, description: event.description, status: "running" });
+    renderAgents();
+    addSubagentCard(event);
+    addNotice(t("notice.subagent", { type: event.subagentType }));
+    return;
+  }
+  if (event.type === "subagent-end") {
+    const agent = agents.get(event.id);
+    if (agent !== undefined) {
+      agent.status = event.stopReason;
+      agent.stopReason = event.stopReason;
+      renderAgents();
+    }
+    const card = subagentCards.get(event.id);
+    if (card !== undefined) {
+      card.details.classList.remove("running");
+      card.details.classList.add(event.stopReason === "completed" ? "ok" : "error");
+      card.status.textContent = agentStatus("stopped", event.stopReason);
+      if (event.stopReason === "completed") card.status.textContent = t("agent.completed");
+    }
+    return;
+  }
+  if (event.type === "plan") {
+    currentPlan = event.plan;
+    renderPlanView();
+    addNotice(t("notice.plan", { n: event.plan.steps.length, goal: event.plan.goal }));
+    return;
+  }
+  if (event.type === "plan-step") {
+    if (currentPlan !== null) {
+      for (const step of currentPlan.steps) {
+        if (step.id === event.stepId) step.status = event.status;
+      }
+      renderPlanView();
+    }
+  }
 }
 function handleFinish(payload) {
   const failed = payload.stopReason !== "completed";
@@ -656,6 +1145,7 @@ function handleFinish(payload) {
   setBusy(false);
   if (shellEl.classList.contains("right-open")) void loadTree();
   void refreshSessions();
+  void refreshGit();
 }
 function handleError(payload) {
   endRun(t("run.failed"), true); setBusy(false);
@@ -723,6 +1213,99 @@ const schedNameEl = $("#sched-name");
 const schedCronEl = $("#sched-cron");
 const schedPromptEl = $("#sched-prompt");
 const schedAllowEl = $("#sched-allow");
+const schedTabListEl = $("#sched-tab-list");
+const schedTabTplEl = $("#sched-tab-tpl");
+const schedPaneListEl = $("#sched-pane-list");
+const schedPaneTplEl = $("#sched-pane-tpl");
+const tplGridEl = $("#tpl-grid");
+const schedTplEl = $("#sched-tpl");
+const schedTplNameEl = $("#sched-tpl-name");
+const schedTplDescEl = $("#sched-tpl-desc");
+const schedTplPromptEl = $("#sched-tpl-prompt");
+const schedTplCronEl = $("#sched-tpl-cron");
+const schedTplAllowEl = $("#sched-tpl-allow");
+const schedTplCadenceEl = $("#sched-tpl-cadence");
+const schedTplCwdEl = $("#sched-tpl-cwd");
+const schedTplCloseEl = $("#sched-tpl-close");
+const schedTplCancelEl = $("#sched-tpl-cancel");
+const schedTplCreateEl = $("#sched-tpl-create");
+
+function setSchedulesTab(tab) {
+  const tpl = tab === "templates";
+  schedTabListEl.classList.toggle("active", !tpl);
+  schedTabTplEl.classList.toggle("active", tpl);
+  schedTabListEl.setAttribute("aria-selected", String(!tpl));
+  schedTabTplEl.setAttribute("aria-selected", String(tpl));
+  schedPaneListEl.hidden = tpl;
+  schedPaneTplEl.hidden = !tpl;
+  if (tpl) renderTemplates();
+}
+
+function clockIcon() {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("width", "11");
+  svg.setAttribute("height", "11");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("fill", "none");
+  const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  p.setAttribute("d", "M8 2.6a5.4 5.4 0 100 10.8A5.4 5.4 0 008 2.6z M8 5.2V8l1.9 1.1");
+  p.setAttribute("stroke", "currentColor");
+  p.setAttribute("stroke-width", "1.3");
+  p.setAttribute("stroke-linecap", "round");
+  p.setAttribute("stroke-linejoin", "round");
+  svg.append(p);
+  return svg;
+}
+
+function renderTemplates() {
+  tplGridEl.replaceChildren();
+  for (const tpl of AUTOMATION_TEMPLATES) {
+    const card = document.createElement("div");
+    card.className = "tpl-card";
+    const name = document.createElement("div");
+    name.className = "tpl-card-name";
+    name.textContent = t(`tpl.${tpl.key}.name`);
+    const desc = document.createElement("p");
+    desc.className = "tpl-card-desc";
+    desc.textContent = t(`tpl.${tpl.key}.desc`);
+    const foot = document.createElement("div");
+    foot.className = "tpl-card-foot";
+    const cadence = document.createElement("span");
+    cadence.className = "tpl-cadence";
+    cadence.append(clockIcon(), document.createTextNode(t("tpl.cadencePrefix") + t(`tpl.${tpl.key}.cadence`)));
+    const use = document.createElement("button");
+    use.type = "button";
+    use.className = "tpl-use";
+    use.textContent = t("tpl.use");
+    use.addEventListener("click", () => openTemplateDialog(tpl));
+    foot.append(cadence, use);
+    card.append(name, desc, foot);
+    tplGridEl.append(card);
+  }
+}
+
+let activeTemplate = null;
+function syncTemplateDialog() {
+  if (activeTemplate === null) return;
+  schedTplNameEl.textContent = t(`tpl.${activeTemplate.key}.name`);
+  schedTplDescEl.textContent = t(`tpl.${activeTemplate.key}.desc`);
+  schedTplCadenceEl.textContent = t("tpl.recommended", { cadence: t(`tpl.${activeTemplate.key}.cadence`) });
+  const name = currentWorkspacePath.replace(/[\\/]+$/, "").split(/[\\/]/).pop();
+  schedTplCwdEl.textContent = t("tpl.cwd", { name: name === undefined || name === "" ? t("composer.noWorkspace") : name });
+}
+function openTemplateDialog(tpl) {
+  activeTemplate = tpl;
+  schedTplPromptEl.value = t(`tpl.${tpl.key}.prompt`);
+  schedTplCronEl.value = tpl.cron;
+  schedTplAllowEl.value = tpl.allow.join(", ");
+  syncTemplateDialog();
+  schedTplEl.hidden = false;
+  schedTplCloseEl.focus();
+}
+function closeTemplateDialog() {
+  schedTplEl.hidden = true;
+  activeTemplate = null;
+}
 
 function fmtTime(ms) {
   return new Date(ms).toLocaleString(lang === "zh" ? "zh-CN" : "en-US");
@@ -782,12 +1365,37 @@ async function renderSchedules() {
   }
 }
 $("#nav-schedules").addEventListener("click", () => {
+  setSchedulesTab("list");
   schedulesEl.hidden = false;
   void renderSchedules();
   schedCloseEl.focus();
 });
 schedCloseEl.addEventListener("click", () => { schedulesEl.hidden = true; });
 schedulesEl.addEventListener("click", (e) => { if (e.target === schedulesEl) schedulesEl.hidden = true; });
+schedTabListEl.addEventListener("click", () => setSchedulesTab("list"));
+schedTabTplEl.addEventListener("click", () => setSchedulesTab("templates"));
+schedTplCloseEl.addEventListener("click", closeTemplateDialog);
+schedTplCancelEl.addEventListener("click", closeTemplateDialog);
+schedTplEl.addEventListener("click", (e) => { if (e.target === schedTplEl) closeTemplateDialog(); });
+schedTplCreateEl.addEventListener("click", async () => {
+  if (activeTemplate === null) return;
+  const allow = schedTplAllowEl.value.split(",").map((v) => v.trim()).filter((v) => v !== "");
+  schedTplCreateEl.disabled = true;
+  const result = await api.addSchedule({
+    name: t(`tpl.${activeTemplate.key}.name`),
+    cron: schedTplCronEl.value,
+    prompt: schedTplPromptEl.value,
+    allow,
+  });
+  schedTplCreateEl.disabled = false;
+  if (!result.ok) {
+    addNotice(result.message, "error");
+    return;
+  }
+  closeTemplateDialog();
+  setSchedulesTab("list");
+  await renderSchedules();
+});
 schedAddEl.addEventListener("click", async () => {
   const allow = schedAllowEl.value.split(",").map((v) => v.trim()).filter((v) => v !== "");
   const result = await api.addSchedule({
@@ -809,28 +1417,105 @@ schedAddEl.addEventListener("click", async () => {
 
 /* ---------- sessions ---------- */
 function shortId(id) { return id.length > 12 ? id.slice(0, 12) : id; }
-function relativeTime(ms) {
-  const d = Date.now() - ms; const m = Math.floor(d / 60000);
-  if (m < 1) return t("time.now");
-  if (m < 60) return t("time.m", { n: m });
-  const h = Math.floor(m / 60);
-  if (h < 24) return t("time.h", { n: h });
-  const days = Math.floor(h / 24);
-  if (days < 7) return t("time.d", { n: days });
-  return new Date(ms).toLocaleDateString(lang === "zh" ? "zh-CN" : "en-US");
+function sessionRow(s, pinned, homePath = "") {
+  const b = document.createElement("div"); b.className = "session-item"; b.tabIndex = 0;
+  b.setAttribute("role", "button");
+  if (s.id === currentSessionId) b.classList.add("active");
+  if (pinned) b.classList.add("pinned");
+  const ti = document.createElement("span"); ti.className = "session-title-text";
+  ti.textContent = s.title || t("session.fallback", { id: shortId(s.id) });
+  const pin = document.createElement("span"); pin.className = "session-pin";
+  pin.setAttribute("role", "button");
+  pin.setAttribute("tabindex", "0");
+  pin.title = t(pinned ? "ws.unpin" : "ws.pin");
+  pin.textContent = "●";
+  pin.addEventListener("click", (e) => { e.stopPropagation(); togglePin(s.id); });
+  pin.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); togglePin(s.id); }
+  });
+  const actions = document.createElement("span"); actions.className = "row-actions";
+  const menuBtn = document.createElement("button");
+  menuBtn.type = "button";
+  menuBtn.className = "row-action session-menu";
+  menuBtn.title = t("menu");
+  menuBtn.setAttribute("aria-label", menuBtn.title);
+  menuBtn.textContent = "…";
+  menuBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    openMenu(menuBtn, [
+      { label: t("session.rename"), onSelect: () => startRename(s, ti) },
+      { label: t(pinned ? "ws.unpin" : "ws.pin"), onSelect: () => togglePin(s.id) },
+      { gap: true },
+      { label: t("session.delete"), danger: true, onSelect: () => askDelete(s) },
+    ]);
+  });
+  actions.append(menuBtn);
+  b.append(ti, actions, pin);
+  b.addEventListener("click", () => void openSessionIn(homePath, s.id));
+  b.addEventListener("keydown", (e) => {
+    if (e.target !== b) return;
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); void openSessionIn(homePath, s.id); }
+  });
+  return b;
 }
+
+function startRename(s, ti) {
+  const input = document.createElement("input");
+  input.type = "text";
+  input.className = "session-rename-input";
+  input.value = s.title || "";
+  input.placeholder = t("session.renamePlaceholder");
+  ti.replaceWith(input);
+  input.focus();
+  input.select();
+  let saving = false;
+  const finish = () => { input.replaceWith(ti); };
+  input.addEventListener("keydown", async (e) => {
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(); return; }
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (saving) return;
+    const value = input.value.trim();
+    if (value === "") { finish(); return; }
+    saving = true;
+    const r = await api.renameSession(s.id, value);
+    saving = false;
+    if (!r.ok) { addNotice(r.message, "error"); finish(); return; }
+    await refreshSessions();
+  });
+  input.addEventListener("blur", finish);
+}
+
+let pendingDelete = null;
+function askDelete(s) {
+  pendingDelete = s;
+  deleteBodyEl.textContent = t("delete.body", { title: s.title || t("session.fallback", { id: shortId(s.id) }) });
+  deleteConfirmEl.hidden = false;
+  deleteCancelEl.focus();
+}
+function closeDeleteConfirm() {
+  pendingDelete = null;
+  deleteConfirmEl.hidden = true;
+}
+deleteCancelEl.addEventListener("click", closeDeleteConfirm);
+deleteConfirmEl.addEventListener("click", (e) => { if (e.target === deleteConfirmEl) closeDeleteConfirm(); });
+deleteConfirmBtnEl.addEventListener("click", async () => {
+  const s = pendingDelete;
+  closeDeleteConfirm();
+  if (s === null) return;
+  const r = await api.deleteSession(s.id);
+  if (!r.ok) { addNotice(r.message, "error"); return; }
+  if (pinnedIds().has(s.id)) togglePin(s.id);
+  else await refreshSessions();
+});
+
+let lastCurrentList = [];
 async function refreshSessions() {
   const sessions = await api.sessions();
-  sessionsEl.replaceChildren();
+  pinnedEl.replaceChildren();
 
-  const newRow = document.createElement("button");
-  newRow.type = "button"; newRow.className = "session-item session-new";
-  const newTi = document.createElement("span"); newTi.className = "session-title-text";
-  newTi.textContent = t("ws.new");
-  newRow.append(newTi);
-  newRow.addEventListener("click", () => newSessionEl.click());
-  sessionsEl.append(newRow);
-
+  const pins = pinnedIds();
   let list = sessions;
   if (sessionFilter !== "") {
     const f = sessionFilter.toLowerCase();
@@ -841,18 +1526,21 @@ async function refreshSessions() {
   } else {
     list = [...list].sort((a, b) => b.updatedAt - a.updatedAt);
   }
+  lastCurrentList = list;
 
-  for (const s of list) {
-    const b = document.createElement("button"); b.type = "button"; b.className = "session-item";
-    if (s.id === currentSessionId) b.classList.add("active");
-    const ti = document.createElement("span"); ti.className = "session-title-text";
-    ti.textContent = s.title || t("session.fallback", { id: shortId(s.id) });
-    const meta = document.createElement("span"); meta.className = "session-meta";
-    meta.textContent = relativeTime(s.updatedAt);
-    b.append(ti, meta);
-    b.addEventListener("click", () => void openSession(s.id));
-    sessionsEl.append(b);
+  const pinnedList = list.filter((s) => pins.has(s.id));
+  for (const s of pinnedList) pinnedEl.append(sessionRow(s, true));
+  renderWorkspaces();
+  pinnedSectionEl.hidden = pinnedEl.childElementCount === 0 && pinnedWorkspacesEl.childElementCount === 0;
+}
+async function openSessionIn(homePath, id) {
+  if (busy) return;
+  if (homePath !== "" && homePath !== currentWorkspacePath) {
+    const r = await api.openWorkspace(homePath);
+    if (!applyWorkspaceResult(r)) return;
+    await refreshState();
   }
+  await openSession(id);
 }
 function clearTimeline() {
   for (const b of thinkBlocks) b.details.remove();
@@ -864,8 +1552,10 @@ function renderHistory(history) {
   clearTimeline();
   resetResultFiles();
   resetUsedTools();
-  if (history.length === 0) { restoreEmpty(); return; }
-  setHome(false); renderHomeSuggestions();
+  currentPlan = null;
+  resetAgents();
+  if (history.length === 0) { restoreEmpty(); renderPlanView(); return; }
+  setHome(false);
   messagesEl.replaceChildren();
   const toolResults = new Map();
   const writeCalls = new Map();
@@ -925,6 +1615,7 @@ async function openSession(id) {
   currentSessionId = r.sessionId;
   sessionTitleEl.textContent = t("session.fallback", { id: shortId(r.sessionId) });
   toolRows.clear(); renderHistory(r.history);
+  clearPeek();
   await refreshSessions();
 }
 
@@ -944,7 +1635,98 @@ modeChipEl.addEventListener("click", () => {
   void setMode(order[(order.indexOf(currentMode) + 1) % order.length]);
 });
 
+/* ---------- work mode ---------- */
+const WORK_MODES = ["main", "research", "modeling"];
+const WORK_MODE_KEY = "altiora.workMode";
+let currentWorkMode = "main";
+const workModePickerEl = $("#work-mode-picker");
+const workModeTopEl = $("#work-mode-top");
+const workModeLabelEl = $("#work-mode-label");
+const workModeTopLabelEl = $("#work-mode-top-label");
+const envWorkModeEl = $("#env-workmode");
+function applyWorkModeUI(mode) {
+  currentWorkMode = mode;
+  const label = t(`workMode.${mode}`);
+  workModeLabelEl.dataset.i18n = `workMode.${mode}`;
+  workModeLabelEl.textContent = label;
+  workModeTopLabelEl.textContent = label;
+  envWorkModeEl.textContent = label;
+}
+async function setWorkMode(mode) {
+  const r = await api.setWorkMode(mode);
+  if (!r.ok) { addNotice(r.message, "error"); return; }
+  localStorage.setItem(WORK_MODE_KEY, mode);
+  applyWorkModeUI(mode);
+}
+function openModeMenu(trigger) {
+  openMenu(
+    trigger,
+    WORK_MODES.map((m) => ({
+      label: t(`workMode.${m}`),
+      desc: t(`workMode.${m}.desc`),
+      radio: true,
+      checked: m === currentWorkMode,
+      onSelect: () => void setWorkMode(m),
+    })),
+    { wide: true },
+  );
+}
+workModePickerEl.addEventListener("click", () => openModeMenu(workModePickerEl));
+workModeTopEl.addEventListener("click", () => openModeMenu(workModeTopEl));
+
 /* ---------- state ---------- */
+let gitRefreshTimer = 0;
+function scheduleGitRefresh() {
+  window.clearTimeout(gitRefreshTimer);
+  gitRefreshTimer = window.setTimeout(() => void refreshGit(), 700);
+}
+async function refreshGit() {
+  if (typeof api.gitStatus !== "function") return;
+  let r;
+  try {
+    r = await api.gitStatus();
+  } catch {
+    r = undefined;
+  }
+  const status = r !== undefined && r.ok === true ? r.status : undefined;
+  if (status === undefined || status.repo !== true) {
+    gitBranchEl.textContent = t("git.noRepo");
+    gitBranchEl.classList.add("muted");
+    gitBranchEl.title = "";
+    gitChangesEl.textContent = "—";
+    gitChangesEl.classList.add("muted");
+    return;
+  }
+  gitBranchEl.classList.remove("muted");
+  gitBranchEl.replaceChildren(document.createTextNode(status.branch));
+  gitBranchEl.title = status.detached ? "detached HEAD" : status.branch;
+  const arrows = [];
+  if (status.ahead > 0) arrows.push(`↑${status.ahead}`);
+  if (status.behind > 0) arrows.push(`↓${status.behind}`);
+  if (arrows.length > 0) {
+    const track = document.createElement("span");
+    track.className = "git-track";
+    track.textContent = arrows.join(" ");
+    gitBranchEl.append(track);
+  }
+  gitChangesEl.replaceChildren();
+  if (status.files === 0) {
+    gitChangesEl.textContent = t("git.clean");
+    gitChangesEl.classList.add("muted");
+    return;
+  }
+  gitChangesEl.classList.remove("muted");
+  const add = document.createElement("span");
+  add.className = "git-add";
+  add.textContent = `+${status.insertions}`;
+  const del = document.createElement("span");
+  del.className = "git-del";
+  del.textContent = `-${status.deletions}`;
+  const files = document.createElement("span");
+  files.className = "git-files";
+  files.textContent = t("git.files", { n: status.files });
+  gitChangesEl.append(add, del, files);
+}
 function setBusy(v) {
   busy = v;
   sendEl.hidden = v; abortEl.hidden = !v; promptEl.disabled = v;
@@ -961,17 +1743,37 @@ async function refreshState() {
   }
   const s = r.state;
   currentSessionId = s.sessionId;
+  currentWorkspacePath = s.workspace;
+  memoryFilePath = s.memoryFile ?? "";
   statusDotEl.classList.add("online"); statusDotEl.classList.remove("offline");
   const idle = t("status.ctx", { model: s.model, k: Math.round(s.contextWindow / 1000) });
   statusTextEl.textContent = busy ? t("status.running") : idle;
   statusTextEl.dataset.idle = idle;
-  workspaceNameEl.title = s.workspace;
+  upsertWorkspace(s.workspace);
   sessionTitleEl.textContent = t("session.fallback", { id: shortId(s.sessionId) });
   versionEl.textContent = `v${s.version}`;
   modelChipEl.textContent = s.model;
   modelChipEl.title = t("model.title", { n: s.contextWindow.toLocaleString(), source: s.contextWindowSource });
+  envModelEl.textContent = s.model;
+  envModelEl.title = s.model;
+  envWindowEl.textContent = `${s.contextWindow.toLocaleString()} (${s.contextWindowSource})`;
+  envPermissionEl.textContent = t(`mode.${s.permissionMode}`);
+  const storedWorkMode = localStorage.getItem(WORK_MODE_KEY);
+  const effectiveWorkMode = WORK_MODES.includes(storedWorkMode) && storedWorkMode !== s.workMode ? storedWorkMode : s.workMode;
+  if (effectiveWorkMode !== s.workMode) {
+    const r = await api.setWorkMode(effectiveWorkMode);
+    applyWorkModeUI(r.ok ? effectiveWorkMode : s.workMode);
+  } else {
+    applyWorkModeUI(effectiveWorkMode);
+  }
+  envWorkspaceEl.textContent = s.workspace;
+  envWorkspaceEl.title = s.workspace;
+  const workspaceName = s.workspace.replace(/[\\/]+$/, "").split(/[\\/]/).pop();
+  composerWsNameEl.textContent = workspaceName === undefined || workspaceName === "" ? t("composer.noWorkspace") : workspaceName;
+  composerWsEl.title = s.workspace;
   applyModeUI(s.permissionMode);
   promptEl.disabled = false; sendEl.disabled = false;
+  void refreshGit();
   await refreshSessions();
 }
 api.onReady((p) => {
@@ -997,35 +1799,169 @@ composerEl.addEventListener("submit", async (e) => {
   const text = promptEl.value.trim();
   if (text === "" || busy) return;
   promptEl.value = ""; autosize();
-  setHome(false); renderHomeSuggestions();
-  addUser(text); toolRows.clear(); startRun(); setBusy(true);
+  setHome(false);
+  addUser(text); toolRows.clear(); startRun(); setBusy(true); resetAgents();
   const r = await api.run(text);
   if (!r.ok && r.message !== "a turn is already running" && r.message !== "request aborted") addNotice(r.message, "error");
   setBusy(false);
 });
 abortEl.addEventListener("click", () => { addNotice(t("notice.stopping")); void api.abort(); });
-newSessionEl.addEventListener("click", async () => {
+async function doNewSession() {
   if (busy) return;
   const r = await api.newSession();
   if (!r.ok) { addNotice(r.message, "error"); return; }
   currentSessionId = r.sessionId;
   sessionTitleEl.textContent = t("session.new");
-  toolRows.clear(); clearTimeline(); resetResultFiles(); resetUsedTools(); renderTodos(null); restoreEmpty();
+  toolRows.clear(); clearTimeline(); resetResultFiles(); resetUsedTools(); resetPlan(); resetAgents(); restoreEmpty();
   await refreshSessions();
-});
-async function pickWorkspace() {
-  if (busy) return;
-  const r = await api.pickWorkspace();
-  if (r.canceled) return;
-  if (!r.ok) { addNotice(r.message, "error"); return; }
+}
+newSessionEl.addEventListener("click", () => void doNewSession());
+function applyWorkspaceResult(r) {
+  if (r.canceled) return false;
+  if (!r.ok) { addNotice(r.message, "error"); return false; }
+  closeMenu(false);
+  hideCard();
+  clearSessionsCache();
   currentSessionId = r.state.sessionId;
-  toolRows.clear(); clearTimeline(); resetResultFiles(); resetUsedTools(); renderTodos(null); restoreEmpty();
+  currentWorkspacePath = r.state.workspace;
+  toolRows.clear(); clearTimeline(); resetResultFiles(); resetUsedTools(); resetPlan(); resetAgents(); restoreEmpty();
   treeLoaded = false;
+  return true;
+}
+async function afterWorkspaceSwitch() {
   await refreshState();
   if (shellEl.classList.contains("right-open")) await loadTree();
 }
-pickWorkspaceEl.addEventListener("click", () => void pickWorkspace());
-composerWorkspaceEl.addEventListener("click", () => void pickWorkspace());
+async function pickWorkspace() {
+  openWsDialog(null);
+}
+async function switchToWorkspace(path) {
+  if (busy) return;
+  const r = await api.openWorkspace(path);
+  if (applyWorkspaceResult(r)) await afterWorkspaceSwitch();
+}
+async function newInWorkspace(path) {
+  if (busy) return;
+  if (path !== currentWorkspacePath) {
+    const r = await api.openWorkspace(path);
+    if (!applyWorkspaceResult(r)) return;
+    await refreshState();
+  }
+  await doNewSession();
+}
+/* ---------- workspace dialog ---------- */
+const wsDialogEl = $("#ws-dialog");
+const wsDialogTitleEl = $("#ws-dialog-title");
+const wsFolderZoneEl = $("#ws-folder-zone");
+const wsFolderTextEl = $("#ws-folder-text");
+const wsNameEl = $("#ws-name");
+const wsIconGridEl = $("#ws-icon-grid");
+const wsColorGridEl = $("#ws-color-grid");
+const wsCreateEl = $("#ws-create");
+const wsCancelEl = $("#ws-cancel");
+const wsCloseEl = $("#ws-close");
+let wsDialogPath = null;
+let wsDialogFolder = "";
+let wsDialogIcon = 0;
+let wsDialogColor = 0;
+
+function renderWsPickers() {
+  wsIconGridEl.replaceChildren();
+  WS_ICONS.forEach((d, i) => {
+    const tile = document.createElement("button");
+    tile.type = "button";
+    tile.className = "ws-icon-tile" + (i === wsDialogIcon ? " selected" : "");
+    tile.setAttribute("aria-label", `${t("wsDialog.icon")} ${i + 1}`);
+    tile.setAttribute("aria-pressed", String(i === wsDialogIcon));
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("width", "15");
+    svg.setAttribute("height", "15");
+    svg.setAttribute("viewBox", "0 0 16 16");
+    svg.setAttribute("fill", "none");
+    const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    p.setAttribute("d", d);
+    p.setAttribute("stroke", "currentColor");
+    p.setAttribute("stroke-width", "1.3");
+    p.setAttribute("stroke-linecap", "round");
+    p.setAttribute("stroke-linejoin", "round");
+    svg.append(p);
+    tile.append(svg);
+    tile.addEventListener("click", () => { wsDialogIcon = i; renderWsPickers(); });
+    wsIconGridEl.append(tile);
+  });
+  wsColorGridEl.replaceChildren();
+  WS_COLORS.forEach((c, i) => {
+    const tile = document.createElement("button");
+    tile.type = "button";
+    tile.className = "ws-color-tile" + (i === wsDialogColor ? " selected" : "");
+    tile.setAttribute("aria-label", `${t("wsDialog.color")} ${i + 1}`);
+    tile.setAttribute("aria-pressed", String(i === wsDialogColor));
+    const dot = document.createElement("span");
+    dot.className = "ws-color-dot";
+    dot.style.background = c;
+    tile.append(dot);
+    tile.addEventListener("click", () => { wsDialogColor = i; renderWsPickers(); });
+    wsColorGridEl.append(tile);
+  });
+}
+function syncWsDialog() {
+  const editing = wsDialogPath !== null;
+  wsDialogTitleEl.textContent = t(editing ? "wsDialog.editTitle" : "wsDialog.title");
+  wsFolderZoneEl.classList.toggle("filled", wsDialogFolder !== "");
+  wsFolderTextEl.textContent = wsDialogFolder === "" ? t("wsDialog.folderPick") : wsDialogFolder;
+  wsCreateEl.textContent = t(editing ? "wsDialog.save" : "wsDialog.create");
+  wsCreateEl.disabled = wsDialogFolder === "";
+}
+function openWsDialog(path) {
+  wsDialogPath = path;
+  if (path === null) {
+    wsDialogFolder = "";
+    wsDialogIcon = 0;
+    wsDialogColor = 0;
+    wsNameEl.value = "";
+  } else {
+    const meta = workspaceMeta(path);
+    wsDialogFolder = path;
+    wsDialogIcon = meta.icon;
+    wsDialogColor = meta.color;
+    wsNameEl.value = meta.name;
+  }
+  renderWsPickers();
+  syncWsDialog();
+  wsDialogEl.hidden = false;
+  (path === null ? wsFolderZoneEl : wsNameEl).focus();
+}
+function closeWsDialog() { wsDialogEl.hidden = true; }
+wsCancelEl.addEventListener("click", closeWsDialog);
+wsCloseEl.addEventListener("click", closeWsDialog);
+wsDialogEl.addEventListener("click", (e) => { if (e.target === wsDialogEl) closeWsDialog(); });
+wsFolderZoneEl.addEventListener("click", async () => {
+  if (wsDialogPath !== null) return;
+  const r = await api.pickFolder();
+  if (r.canceled === true || r.ok !== true) return;
+  wsDialogFolder = r.path;
+  if (wsNameEl.value.trim() === "") {
+    wsNameEl.value = r.path.replace(/\\/g, "/").split("/").filter(Boolean).pop() ?? r.path;
+  }
+  syncWsDialog();
+  wsNameEl.focus();
+});
+wsCreateEl.addEventListener("click", async () => {
+  const name = wsNameEl.value.trim();
+  const meta = { icon: wsDialogIcon, color: wsDialogColor, ...(name === "" ? {} : { name }) };
+  if (wsDialogPath !== null) {
+    customizeWorkspace(wsDialogPath, meta);
+    closeWsDialog();
+    await refreshSessions();
+    return;
+  }
+  if (wsDialogFolder === "") return;
+  upsertWorkspace(wsDialogFolder, meta);
+  closeWsDialog();
+  await switchToWorkspace(wsDialogFolder);
+});
+
+pickWorkspaceEl.addEventListener("click", (e) => { e.stopPropagation(); void pickWorkspace(); });
 modelChipEl.addEventListener("click", () => showInfo(t("info.model.title"), [
   t("info.model.1", { model: modelChipEl.textContent }),
   t("info.model.2"),
@@ -1035,11 +1971,53 @@ promptEl.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); composerEl.requestSubmit(); }
 });
 document.addEventListener("keydown", (e) => {
-  if (e.ctrlKey && e.key.toLowerCase() === "b") {
+  const key = e.key.toLowerCase();
+  if (e.ctrlKey && !e.shiftKey && key === "n") {
     e.preventDefault();
-    if (e.shiftKey) setRightPanel(!shellEl.classList.contains("right-open"));
-    else setSidebar(shellEl.classList.contains("sidebar-collapsed"));
+    actions.newSession();
     return;
+  }
+  if (e.ctrlKey && !e.shiftKey && key === "k") {
+    e.preventDefault();
+    actions.searchSessions();
+    return;
+  }
+  if (e.ctrlKey && !e.shiftKey && key === "b") {
+    e.preventDefault();
+    actions.togglePane();
+    return;
+  }
+  if (e.ctrlKey && !e.shiftKey && key === ",") {
+    e.preventDefault();
+    actions.openSettings();
+    return;
+  }
+  if (e.ctrlKey && e.shiftKey && key === "s") {
+    e.preventDefault();
+    actions.toggleMonitor();
+    return;
+  }
+  if (e.ctrlKey && e.shiftKey && key === "t") {
+    e.preventDefault();
+    setToolsOpen(!shellEl.classList.contains("tools-open"));
+    return;
+  }
+  if (e.ctrlKey && e.shiftKey && key === "j") {
+    e.preventDefault();
+    setTerminalOpen(terminalEl.hidden);
+    return;
+  }
+  if (e.ctrlKey && e.altKey && key === "e") {
+    e.preventDefault();
+    void openQuickOpen();
+    return;
+  }
+  if (e.key === "Escape") {
+    if (isMenuOpen()) { e.preventDefault(); closeMenu(); return; }
+    if (!deleteConfirmEl.hidden) { e.preventDefault(); closeDeleteConfirm(); return; }
+    if (!wsDialogEl.hidden) { e.preventDefault(); closeWsDialog(); return; }
+    if (!quickOpenEl.hidden) { e.preventDefault(); closeQuickOpen(); return; }
+    if (!schedTplEl.hidden) { e.preventDefault(); closeTemplateDialog(); return; }
   }
   if (!modalEl.hidden) {
     if (e.key === "Escape") { e.preventDefault(); closeConfirm(false); }
@@ -1053,6 +2031,20 @@ document.addEventListener("keydown", (e) => {
   if (shellEl.classList.contains("right-open") && e.key === "Escape") { e.preventDefault(); setRightPanel(false); return; }
 });
 
+initWorkspaces({
+  t,
+  api,
+  currentPath: () => currentWorkspacePath,
+  currentSessions: () => lastCurrentList,
+  sessionRow,
+  isSessionPinned: (id) => pinnedIds().has(id),
+  switchTo: switchToWorkspace,
+  newInWorkspace,
+  openWsDialog,
+  refresh: refreshSessions,
+  openMenu,
+  bindCard,
+});
 setHome(true);
 applyI18n();
 void refreshState();
