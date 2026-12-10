@@ -136,6 +136,6 @@ test("lists provider presets on demand", async () => {
   const text = out.text();
   assert.match(text, /preset gemini\s+kind=gemini baseUrl=https:\/\/generativelanguage\.googleapis\.com key=GEMINI_API_KEY/);
   assert.match(text, /preset deepseek\s+kind=openai baseUrl=https:\/\/api\.deepseek\.com key=DEEPSEEK_API_KEY/);
-  assert.match(text, /preset ollama\s+kind=openai .* key=optional/);
+  assert.match(text, /preset opencode\s+kind=openai baseUrl=https:\/\/opencode\.ai\/zen\/v1 key=OPENCODE_API_KEY/);
   assert.equal(err.text(), "");
 });

@@ -27,6 +27,8 @@ contextBridge.exposeInMainWorld("altiora", {
   setMode: (mode) => ipcRenderer.invoke("altiora:set-mode", mode),
   setWorkMode: (mode) => ipcRenderer.invoke("altiora:set-work-mode", mode),
   setModel: (target) => ipcRenderer.invoke("altiora:set-model", target),
+  modelPresets: () => ipcRenderer.invoke("altiora:model-presets"),
+  configureModel: (payload) => ipcRenderer.invoke("altiora:configure-model", payload),
   openFolder: (path) => ipcRenderer.invoke("altiora:open-folder", path),
   openFolderAt: (path) => ipcRenderer.invoke("altiora:open-folder-at", path),
   schedules: () => ipcRenderer.invoke("altiora:schedules"),

@@ -10,6 +10,8 @@ const errors = [];
 const baseState = {
   workspace: process.cwd(),
   model: "smoke-model",
+  provider: "openai",
+  baseUrl: "https://api.example/v1",
   contextWindow: 128000,
   contextWindowSource: "fallback",
   sessionId: "s_smoke",
@@ -30,6 +32,20 @@ ipcMain.handle("altiora:set-model", (_event, target) => {
   if (choice === undefined) return { ok: false, message: "unknown model profile" };
   baseState.model = choice.model;
   baseState.models = baseState.models.map((entry) => ({ ...entry, active: entry.name === target }));
+  return { ok: true, state: baseState };
+});
+
+const presetCatalog = [
+  { id: "openai", kind: "openai", displayName: "OpenAI", baseUrl: "https://api.openai.com/v1", apiKeyEnv: "ALTIORA_API_KEY", models: ["smoke-a", "smoke-b", "smoke-c"], requiresApiKey: true },
+  { id: "deepseek", kind: "openai", displayName: "DeepSeek", baseUrl: "https://api.deepseek.com", apiKeyEnv: "DEEPSEEK_API_KEY", models: ["deepseek-v4-pro", "deepseek-flash", "deepseek-v4"], requiresApiKey: true },
+  { id: "gemini", kind: "gemini", displayName: "Google Gemini", baseUrl: "https://generativelanguage.googleapis.com", apiKeyEnv: "GEMINI_API_KEY", models: ["gemini-4-argon", "gemini-3.8-flash"], requiresApiKey: true },
+];
+const configureCalls = [];
+ipcMain.handle("altiora:model-presets", () => ({ ok: true, presets: presetCatalog }));
+ipcMain.handle("altiora:configure-model", (_event, payload) => {
+  configureCalls.push(payload);
+  baseState.provider = payload.provider;
+  baseState.model = payload.model;
   return { ok: true, state: baseState };
 });
 
@@ -341,6 +357,12 @@ const PROBE = `(async () => {
   const modeSwitchedPlan = $("#mode-chip").classList.contains("mode-plan");
   $("#mode-chip").click();
   await sleep(40);
+  const autoItems = [...document.querySelectorAll("#ctx-menu .ctx-menu-item")];
+  autoItems[autoItems.length - 1].click();
+  await sleep(60);
+  const modeSwitchedFull = $("#mode-chip").classList.contains("mode-full");
+  $("#mode-chip").click();
+  await sleep(40);
   document.querySelectorAll("#ctx-menu .ctx-menu-item")[0].click();
   await sleep(60);
   const modeRestored = $("#mode-chip").classList.contains("mode-default");
@@ -349,10 +371,29 @@ const PROBE = `(async () => {
   const modelMenuOpen = !$("#ctx-menu").hidden;
   const modelItems = [...document.querySelectorAll("#ctx-menu .ctx-menu-item")];
   const modelMenuItems = modelItems.length;
-  const modelMenuLabels = modelItems.map((b) => b.querySelector(".ctx-menu-label").textContent.trim());
+  const modelMenuLabels = modelItems.map((b) => (b.querySelector(".ctx-menu-label") ?? b).textContent.trim());
   modelItems[1]?.click();
   await sleep(150);
   const modelSwitched = $("#model-chip").textContent.trim() === "small-model";
+  $("#model-chip").click();
+  await sleep(40);
+  const manageItems = [...document.querySelectorAll("#ctx-menu .ctx-menu-item")];
+  manageItems.at(-1)?.click();
+  await sleep(120);
+  const setupOpen = !$("#model-setup").hidden;
+  const setupPresets = document.querySelectorAll("#setup-presets .setup-preset").length;
+  document.querySelectorAll("#setup-presets .setup-preset")[1]?.click();
+  await sleep(30);
+  const setupProviderActive = document.querySelectorAll("#setup-presets .setup-preset.active").length === 1;
+  const setupModelOptions = document.querySelectorAll("#setup-model-options .setup-model-option").length;
+  document.querySelector("#setup-model-options .setup-model-option")?.click();
+  await sleep(30);
+  const setupModelPicked = $("#setup-model").value === "deepseek-v4-pro";
+  $("#setup-model").value = "deepseek-v4-pro";
+  $("#setup-key").value = "smoke-key";
+  $("#setup-save").click();
+  await sleep(250);
+  const setupClosed = $("#model-setup").hidden;
   $("#ws-search").click();
   await sleep(60);
   const searchOpen = !$("#ws-search-box").hidden;
@@ -586,11 +627,18 @@ const PROBE = `(async () => {
     permMenuIcons,
     permMenuRole,
     modeSwitchedPlan,
+    modeSwitchedFull,
     modeRestored,
     modelMenuOpen,
     modelMenuItems,
     modelMenuLabels,
     modelSwitched,
+    setupOpen,
+    setupPresets,
+    setupProviderActive,
+    setupModelOptions,
+    setupModelPicked,
+    setupClosed,
     searchOpen,
     searchActive,
     searchFocused,
@@ -725,7 +773,7 @@ void app.whenReady().then(async () => {
   try {
     result = await window.webContents.executeJavaScript(PROBE);
   } catch (error) {
-    fail(`probe failed: ${error instanceof Error ? error.message : String(error)}`);
+    fail(`probe failed: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
     return;
   }
 
@@ -779,6 +827,7 @@ void app.whenReady().then(async () => {
     permMenuIcons: true,
     permMenuRole: true,
     modeSwitchedPlan: true,
+    modeSwitchedFull: true,
     modeRestored: true,
     searchOpen: true,
     searchActive: true,
@@ -907,18 +956,32 @@ void app.whenReady().then(async () => {
   if (!workModeCalls.includes("research")) problems.push(`workModeCalls=${JSON.stringify(workModeCalls)}`);
   if (result.modeChipLabel === "") problems.push("modeChipLabel empty");
   if (!result.permMenuOpen) problems.push(`permMenuOpen=${String(result.permMenuOpen)}`);
-  if (JSON.stringify(result.permMenuLabels) !== JSON.stringify(["每次询问", "计划只读", "自动执行"])) problems.push(`permMenuLabels=${JSON.stringify(result.permMenuLabels)}`);
+  if (JSON.stringify(result.permMenuLabels) !== JSON.stringify(["每次询问", "计划只读", "自动审批", "完全访问"])) problems.push(`permMenuLabels=${JSON.stringify(result.permMenuLabels)}`);
   if (result.permMenuDescs.some((d) => d === "")) problems.push(`permMenuDescs=${JSON.stringify(result.permMenuDescs)}`);
   if (result.permMenuChecked !== 1) problems.push(`permMenuChecked=${String(result.permMenuChecked)}`);
   if (!result.permMenuIcons) problems.push("permission menu icons missing");
   if (!result.permMenuRole) problems.push("permission menu roles missing");
   if (!result.modeSwitchedPlan) problems.push("mode switch to plan failed");
+  if (!result.modeSwitchedFull) problems.push("mode switch to full failed");
   if (!result.modeRestored) problems.push("mode restore to default failed");
-  if (JSON.stringify(setModeCalls) !== JSON.stringify(["plan", "default"])) problems.push(`setModeCalls=${JSON.stringify(setModeCalls)}`);
+  if (JSON.stringify(setModeCalls) !== JSON.stringify(["plan", "full", "default"])) problems.push(`setModeCalls=${JSON.stringify(setModeCalls)}`);
   if (!result.modelMenuOpen) problems.push(`modelMenuOpen=${String(result.modelMenuOpen)}`);
-  if (result.modelMenuItems !== 2) problems.push(`modelMenuItems=${String(result.modelMenuItems)}`);
-  if (JSON.stringify(result.modelMenuLabels) !== JSON.stringify(["smoke-model", "small"])) problems.push(`modelMenuLabels=${JSON.stringify(result.modelMenuLabels)}`);
+  if (result.modelMenuItems !== 3) problems.push(`modelMenuItems=${String(result.modelMenuItems)}`);
+  if (JSON.stringify(result.modelMenuLabels) !== JSON.stringify(["smoke-model", "small", "模型管理"])) problems.push(`modelMenuLabels=${JSON.stringify(result.modelMenuLabels)}`);
   if (!result.modelSwitched) problems.push("model switch failed");
+  if (!result.setupOpen) problems.push("model setup did not open");
+  if (result.setupPresets !== 3) problems.push(`setupPresets=${String(result.setupPresets)}`);
+  if (!result.setupProviderActive) problems.push("model setup has no active preset");
+  if (result.setupModelOptions !== 3) problems.push(`setupModelOptions=${String(result.setupModelOptions)}`);
+  if (!result.setupModelPicked) problems.push("model setup options did not fill the model field");
+  if (!result.setupClosed) problems.push("model setup did not close");
+  if (configureCalls.length !== 1) problems.push(`configureCalls=${configureCalls.length}`);
+  else {
+    const call = configureCalls[0];
+    if (call.provider !== "deepseek" || call.model !== "deepseek-v4-pro" || call.apiKey !== "smoke-key") {
+      problems.push(`configureCall=${JSON.stringify(call)}`);
+    }
+  }
   if (JSON.stringify(modelCalls) !== JSON.stringify(["small"])) problems.push(`modelCalls=${JSON.stringify(modelCalls)}`);
   if (memoryExportCalls.length !== 1) problems.push(`memoryExportCalls=${memoryExportCalls.length}`);
   if (memoryImportCalls.length !== 1) problems.push(`memoryImportCalls=${memoryImportCalls.length}`);

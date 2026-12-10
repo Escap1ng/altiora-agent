@@ -84,7 +84,7 @@ Shipped:
 - Doctor and skills (M10a): `altiora doctor` checks node, config, api key, provider reachability and storage with text or JSON output; Markdown skills load from the user config and `.altiora/skills`, list their name and description in the system prompt, and load bodies on demand through a read-only `skill` tool.
 - Harness spec, hooks and fingerprints (M10b): sessions record the tool set and a canonical config fingerprint, turns carry an input fingerprint, and hooks declared in trusted config run around allowed tool calls with a timeout and write their outcomes to the session log.
 - Checkpointing (M11, unreleased): before a mutating tool runs, the files it declares are copied into the session directory; `sessions rewind` and `/rewind` restore them and truncate the log to that call. Shell side effects are not captured.
-- Providers and model selection (M12, unreleased): native Anthropic Messages and Gemini GenerateContent adapters sit beside the OpenAI-compatible one, mainstream OpenAI-compatible vendors ship as presets (`deepseek`, `qwen`, `kimi`, `zhipu`, `xai`, `groq`, `mistral`, `openrouter`, `ollama`), `altiora models [--live] [--presets]` lists profiles and queries endpoints, `/model` switches between configured profiles or raw model IDs between turns, and the desktop composer chip switches profiles without restarting.
+- Providers and model selection (M12, unreleased): native Anthropic Messages and Gemini GenerateContent adapters sit beside the OpenAI-compatible one, mainstream OpenAI-compatible vendors ship as presets (`deepseek`, `qwen`, `kimi`, `zhipu`, `minimax`, `mimo`, `xai`, `opencode`, `opencode-go`, `openrouter`), `altiora models [--live] [--presets]` lists profiles and queries endpoints, `/model` switches between configured profiles or raw model IDs between turns, and the desktop composer chip switches profiles without restarting.
 - Desktop parity (M13, in progress): session rename, pin, delete with confirmation and title search; workspace switching; read-only skills and MCP connection panels fed from the running runtime through `altiora:catalog` (server command, tool count and startup errors).
 - Desktop UI refresh: Simplified Chinese by default with English in Settings, a bilingual home screen whose composer sinks on the first send, a docked progress panel (plan, working files, skills), a workspace list with folder open/close animation, session titles derived from the log, and runtime permission-mode switching.
 - The npm package is `altiora-agent` and the command is `altiora`.
@@ -121,7 +121,7 @@ altiora run "fix the failing test" --model deepseek-flash \
   --allow "edit(src/**)" --allow "bash(node --test *)"
 ```
 
-Rules use `tool(pattern)` syntax and are evaluated deny first, then ask, then allow. Read-only tools are allowed by default; `--permission-mode unattended` turns every unmatched `ask` into `deny`, and `--permission-mode plan` blocks all writes. Paths are resolved and rejected when they leave the workspace.
+Rules use `tool(pattern)` syntax and are evaluated deny first, then ask, then allow. Read-only tools are allowed by default; `--permission-mode unattended` turns every unmatched `ask` into `deny`, `--permission-mode auto` approves safe asks while keeping risky commands, MCP calls and out-of-workspace paths as asks, `--permission-mode full` approves every `ask` that deny rules do not block, and `--permission-mode plan` blocks all writes. Paths are resolved and rejected when they leave the workspace.
 
 <div align="center">
   <picture>
@@ -147,9 +147,9 @@ Configuration resolves from CLI flags over `ALTIORA_*` environment variables ove
 
 ### Providers and model selection
 
-`provider` defaults to `openai`, which speaks the OpenAI-compatible `chat/completions` wire format. Set `provider: "anthropic"` for the native Messages API (`https://api.anthropic.com`) or `provider: "gemini"` for the native GenerateContent API (`https://generativelanguage.googleapis.com/v1beta`, `x-goog-api-key`, `thoughtSignature` round-trip for tool calls). Vendor presets fill the endpoint and key variable for OpenAI-compatible endpoints: `deepseek`, `qwen`, `kimi`, `zhipu`, `xai`, `groq`, `mistral`, `openrouter` and `ollama` (no key required). A profile that sets one of these providers inherits that preset unless `baseUrl` or `apiKeyEnv` is set explicitly; the top-level `provider` behaves the same way. `altiora models --presets` prints the full table.
+`provider` defaults to `openai`, which speaks the OpenAI-compatible `chat/completions` wire format. Set `provider: "anthropic"` for the native Messages API (`https://api.anthropic.com`) or `provider: "gemini"` for the native GenerateContent API (`https://generativelanguage.googleapis.com/v1beta`, `x-goog-api-key`, `thoughtSignature` round-trip for tool calls). Vendor presets fill the endpoint and key variable for OpenAI-compatible endpoints: `deepseek`, `qwen`, `kimi`, `zhipu`, `minimax`, `mimo`, `xai`, `opencode`, `opencode-go` and `openrouter`. A profile that sets one of these providers inherits that preset unless `baseUrl` or `apiKeyEnv` is set explicitly; the top-level `provider` behaves the same way. `altiora models --presets` prints the full table.
 
-Current vendor model IDs (December 2026): `claude-fable-5-2`, `claude-opus-5-5`, `claude-sonnet-5-5` and `claude-haiku-5-5` (1M context, 128K output); `deepseek-flash` and `deepseek-v4-pro` (1M context, up to 384K output); Gemini 4 (`gemini-4-argon`, `gemini-4-carbon`) plus `gemini-3.8-flash` and `gemini-3.1-pro-preview`. Model IDs rotate quickly; `--live` reads the live listing from each endpoint.
+Current vendor model IDs (December 2026): OpenAI `gpt-6.2-astra`, `gpt-6.2-sol` and `gpt-6-astra`; Anthropic `claude-fable-5-2`, `claude-opus-5-5`, `claude-sonnet-5-5` and `claude-haiku-5-5` (1M context, 128K output); Gemini 4 `gemini-4-neon`, `gemini-4-argon`, `gemini-4-carbon` and `gemini-4-hydrogen`; DeepSeek `deepseek-flash` and `deepseek-v4-pro` (1M context, up to 384K output); Qwen `qwen4-max` and `qwen4-35b-a3b`; Kimi `kimi-k3.1-pro`; Zhipu `glm-5.4`; MiniMax `MiniMax-M4`. Model IDs rotate quickly; each preset suggests a few in the desktop model card, and `--live` reads the live listing from each endpoint.
 
 ```json
 {
@@ -157,13 +157,15 @@ Current vendor model IDs (December 2026): `claude-fable-5-2`, `claude-opus-5-5`,
   "model": "gemini-4-argon",
   "models": {
     "ds": { "provider": "deepseek", "model": "deepseek-v4-pro" },
-    "local": { "provider": "ollama", "model": "your-local-model" }
+    "zen": { "provider": "opencode", "model": "gpt-5.5" }
   },
   "routing": { "compaction": "ds" }
 }
 ```
 
 A `models.<name>` profile carries its own `provider`, `model`, `baseUrl`, `apiKeyEnv`, `contextWindow`, `temperature` and `maxOutputTokens`; `routing` points compaction, the default subagent, explore, planner and executor at a profile. `altiora models [--live] [--json]` lists the active model and every profile, optionally querying each endpoint. `/model <profile|model>` switches between turns: a configured profile name moves the provider, endpoint and key with it, while an unknown name is treated as a raw model on the current endpoint. The desktop model chip offers the same profiles and refuses to switch mid-turn.
+
+The desktop adds a model setup card: when no model is configured it opens on launch, and the chip menu always ends with 模型管理 / Model management. Pick a vendor preset and either click one of its suggested model IDs or enter one yourself, then add the API key and save; the app writes `provider`, `model` and `apiKeyEnv` to the config file (with a timestamped backup), stores the key encrypted through the OS credential store (`credentials.json`, encrypted with Electron `safeStorage`), and reloads the runtime without a restart. Environment variables still win over stored keys.
 
 Sessions are append-only JSONL files in the user data directory. Every turn, attempt, tool call, permission decision and tool result is recorded; model context is projected from that log, so interrupted tool calls are settled on resume.
 
@@ -213,7 +215,7 @@ External tools come from MCP servers over stdio, spoken by a zero-dependency JSO
 
 Optional per-server fields: `env` (extra environment variables), `cwd` (working directory, resolved against the workspace when relative), `timeoutMs` (per-request hard timeout, default 30000) and `enabled` (set `false` to skip a server). Each server runs as one child process spawned with an argument array, never through a shell.
 
-Tools are exposed as `mcp_<server>_<tool>` and follow the same permission rules as built-ins: an unmatched call asks in `default` mode and is denied in `plan` and `unattended`, and a server's `readOnlyHint` marks a tool read-only. Project-level servers load only when the project config is trusted (`--trust-project` or `permissions.trustProjectConfig`), because starting a server executes code.
+Tools are exposed as `mcp_<server>_<tool>` and follow the same permission rules as built-ins: an unmatched call asks in `default` and `auto`, is denied in `plan` and `unattended`, and is approved in `full`, and a server's `readOnlyHint` marks a tool read-only. Project-level servers load only when the project config is trusted (`--trust-project` or `permissions.trustProjectConfig`), because starting a server executes code.
 
 A server that fails to start, crashes or times out is isolated: it is reported unavailable on stderr and the run continues without its tools. All servers are terminated when the run ends or is aborted, leaving no orphan processes.
 
@@ -259,7 +261,7 @@ The window opens on a bilingual home screen: a centered welcome line with the co
 - **Work modes**: a three-button bar under the Altiora wordmark switches General (code, commands, file edits), Research (verify primary sources) and 3D (auto-generate and iterate 3D models; a dedicated prompt set is planned). The choice persists locally and only changes the per-run system prompt.
 - **Sidebar**: new task and automations entries, an app menu with Skills, Connections, Settings and About, and a workspace list whose group row animates between a closed and an open folder. Skills and Connections open read-only panels listing discovered markdown skills and declared MCP servers with their tool counts and startup errors. Session titles come from the first user message in the log; search filters them and the sort control toggles between recent and name.
 - **Progress panel**: a docked column with plan, working files and skills cards. Result files are collected only after a write succeeds, and history replay rebuilds the plan, the file list and the used-tool chips.
-- **Composer**: the permission chip opens a menu for `default / plan / unattended` (ask each time, plan only, auto run) at runtime; the model chip shows the active model and its context window.
+- **Composer**: the permission chip opens a menu for `default / plan / auto / full` (ask each time, plan only, auto approve, full access) at runtime; the model chip shows the active model and its context window.
 - **Settings**: language (Chinese or English) and theme (light or dark), both persisted locally.
 
 The scheduler starts with the app and stops on quit, so scheduled tasks fire while the window is open.

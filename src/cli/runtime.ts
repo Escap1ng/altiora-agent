@@ -30,6 +30,7 @@ export interface RuntimeIo {
   env: NodeJS.ProcessEnv;
   stderr: NodeJS.WritableStream;
   version: string;
+  allowUnconfigured?: boolean;
 }
 
 export interface ResolvedModel {
@@ -73,7 +74,7 @@ export interface Runtime {
 
 export type RuntimeResult = { ok: true; runtime: Runtime } | { ok: false; code: number };
 
-const MODES: ReadonlySet<string> = new Set(["default", "plan", "unattended"]);
+const MODES: ReadonlySet<string> = new Set(["default", "plan", "unattended", "auto", "full"]);
 
 export async function buildRuntime(io: RuntimeIo, values: Record<string, unknown>): Promise<RuntimeResult> {
   let mode: PermissionMode;
@@ -131,12 +132,13 @@ export async function buildRuntime(io: RuntimeIo, values: Record<string, unknown
     return { ok: false, code: 1 };
   }
   const { config, apiKey } = loaded;
+  const unconfigured = config.model === "" && io.allowUnconfigured === true;
 
-  if (config.model === "") {
+  if (config.model === "" && !unconfigured) {
     io.stderr.write("missing model: pass --model or set ALTIORA_MODEL\n");
     return { ok: false, code: 1 };
   }
-  if (apiKey === undefined && requiresApiKey(config.provider)) {
+  if (apiKey === undefined && requiresApiKey(config.provider) && !unconfigured) {
     io.stderr.write(`missing api key: set ${config.apiKeyEnv}\n`);
     return { ok: false, code: 1 };
   }
@@ -155,7 +157,9 @@ export async function buildRuntime(io: RuntimeIo, values: Record<string, unknown
       apiKey: profile.apiKey,
     });
 
-  const mainWindow = await windowFor(profileResolution.profiles.main, config.contextWindow);
+  const mainWindow: WindowInfo = unconfigured
+    ? { contextWindow: FALLBACK_CONTEXT_WINDOW, contextWindowSource: "fallback", modelLimits: undefined }
+    : await windowFor(profileResolution.profiles.main, config.contextWindow);
   const contextWindow = mainWindow.contextWindow;
   const contextWindowSource = mainWindow.contextWindowSource;
   const modelLimits = mainWindow.modelLimits;

@@ -30,6 +30,8 @@ export interface ModelChoice {
 export interface ReadyState {
   workspace: string;
   model: string;
+  provider: string;
+  baseUrl: string;
   contextWindow: number;
   contextWindowSource: "config" | "models" | "fallback";
   sessionId: string;
@@ -37,6 +39,7 @@ export interface ReadyState {
   permissionMode: string;
   workMode: WorkMode;
   memoryFile: string;
+  configFile: string;
   version: string;
   models: ModelChoice[];
 }
@@ -85,7 +88,7 @@ export type OpenOutcome =
 
 export class AgentService {
   private readonly options: AgentOptions;
-  private readonly runtime: Runtime;
+  private runtime: Runtime;
   private session: SessionSetup;
   private history: Message[];
   private turn: number;
@@ -113,7 +116,7 @@ export class AgentService {
       },
     });
     const built = await buildRuntime(
-      { cwd: options.cwd, env: options.env, stderr: sink, version: options.version },
+      { cwd: options.cwd, env: options.env, stderr: sink, version: options.version, allowUnconfigured: true },
       {},
     );
     if (!built.ok) throw new Error(stderr.trim() || "cannot start the agent runtime");
@@ -144,6 +147,8 @@ export class AgentService {
     return {
       workspace: this.options.cwd,
       model: this.runtime.config.model,
+      provider: this.runtime.config.provider,
+      baseUrl: this.runtime.config.baseUrl,
       contextWindow: this.runtime.contextWindow,
       contextWindowSource: this.runtime.contextWindowSource,
       sessionId: this.session.id,
@@ -151,6 +156,7 @@ export class AgentService {
       permissionMode: this.runtime.mode,
       workMode: this.workMode,
       memoryFile: resolveAppPaths(this.options.env).memoryFile,
+      configFile: resolveAppPaths(this.options.env).configFile,
       version: this.options.version,
       models: this.modelChoices(),
     };
@@ -212,11 +218,46 @@ export class AgentService {
     this.workMode = mode;
   }
 
+  async reloadModel(
+    env: NodeJS.ProcessEnv,
+  ): Promise<{ ok: true; state: ReadyState } | { ok: false; message: string }> {
+    if (this.running !== undefined) return { ok: false, message: "stop the current turn first" };
+    const mode = this.runtime.mode;
+    let stderr = "";
+    const sink = new Writable({
+      write(chunk, _encoding, callback) {
+        stderr += String(chunk);
+        callback();
+      },
+    });
+    const built = await buildRuntime(
+      {
+        cwd: this.options.cwd,
+        env,
+        stderr: sink,
+        version: this.options.version,
+        allowUnconfigured: true,
+      },
+      {},
+    );
+    if (!built.ok) return { ok: false, message: stderr.trim() || "cannot reload the runtime" };
+    built.runtime.permissions.setMode(mode);
+    built.runtime.mode = mode;
+    this.runtime = built.runtime;
+    this.options.env = env;
+    this.session.log.append({
+      t: "notice",
+      level: "info",
+      text: `model configured: ${built.runtime.config.model} (${built.runtime.config.provider})`,
+    });
+    return { ok: true, state: this.state() };
+  }
+
   isRunning(): boolean {
     return this.running !== undefined;
   }
 
-  setMode(mode: "default" | "plan" | "unattended"): void {
+  setMode(mode: "default" | "plan" | "unattended" | "auto" | "full"): void {
     this.runtime.permissions.setMode(mode);
     this.runtime.mode = mode;
   }
@@ -300,6 +341,9 @@ export class AgentService {
 
   async run(prompt: string): Promise<RunOutcome> {
     if (this.running !== undefined) return { ok: false, message: "a turn is already running" };
+    if (this.runtime.config.model === "") {
+      return { ok: false, message: "no model configured: add a model profile or set model in the config file" };
+    }
     const controller = new AbortController();
     this.running = controller;
 

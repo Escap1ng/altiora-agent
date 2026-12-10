@@ -84,7 +84,7 @@ Altiora 让完整的 agent 在真实工作目录中干实事：写代码、跑�
 - 诊断与技能（M10a）：`altiora doctor` 检查 node、配置、API key、provider 可达性与存储，支持文本或 JSON 输出；Markdown 技能从用户配置目录与 `.altiora/skills` 加载，把名称与描述列入系统提示，正文通过只读的 `skill` 工具按需读取。
 - harness 规格、hooks 与指纹（M10b）：会话记录工具集与配置指纹，每轮记录输入指纹；受信配置中声明的 hooks 在允许的工具调用前后执行，带超时，结果写入会话日志。
 - 检查点（M11，未发布）：变更类工具执行前，把它声明的文件复制进会话目录；`sessions rewind` 与 `/rewind` 还原文件并把日志截断到该调用之前。shell 副作用不在此列。
-- 模型接入与选择（M12，未发布）：原生 Anthropic Messages、Gemini GenerateContent 适配器与 OpenAI 兼容适配器并存，主流 OpenAI 兼容厂商以预设形式提供（`deepseek`、`qwen`、`kimi`、`zhipu`、`xai`、`groq`、`mistral`、`openrouter`、`ollama`），`altiora models [--live] [--presets]` 列出 profile 并查询端点，`/model` 在轮次之间切换已配置 profile 或裸模型名，桌面输入舱的模型标签可免重启切换。
+- 模型接入与选择（M12，未发布）：原生 Anthropic Messages、Gemini GenerateContent 适配器与 OpenAI 兼容适配器并存，主流 OpenAI 兼容厂商以预设形式提供（`deepseek`、`qwen`、`kimi`、`zhipu`、`minimax`、`mimo`、`xai`、`opencode`、`opencode-go`、`openrouter`），`altiora models [--live] [--presets]` 列出 profile 并查询端点，`/model` 在轮次之间切换已配置 profile 或裸模型名，桌面输入舱的模型标签可免重启切换。
 - 桌面补齐（M13，进行中）：会话重命名、置顶、带确认的删除与标题搜索；工作区切换；只读的技能与 MCP 连接面板，数据由运行中的运行时经 `altiora:catalog` 提供（服务器命令、工具数与启动错误）。
 - 桌面界面改版：默认简体中文、英文收在设置中，双语首页且输入舱在首次发送后下沉，常驻进度面板（计划、工作文件、技能），带文件夹开合动画的工作区列表，从日志派生的会话标题，以及运行时权限模式切换。
 - npm 包名为 `altiora-agent`，命令名为 `altiora`。
@@ -121,7 +121,7 @@ altiora run "fix the failing test" --model deepseek-flash \
   --allow "edit(src/**)" --allow "bash(node --test *)"
 ```
 
-规则使用 `tool(pattern)` 语法，按 deny、ask、allow 的顺序判定。只读工具默认允许；`--permission-mode unattended` 把所有未匹配的 `ask` 变为 `deny`，`--permission-mode plan` 阻止一切写入。路径会被解析，越出工作区即拒绝。
+规则使用 `tool(pattern)` 语法，按 deny、ask、allow 的顺序判定。只读工具默认允许；`--permission-mode unattended` 把所有未匹配的 `ask` 变为 `deny`，`--permission-mode auto` 放行安全操作、对高风险命令、MCP 调用与越界路径仍然询问，`--permission-mode full` 放行所有未被 deny 规则拦截的 `ask`，`--permission-mode plan` 阻止一切写入。路径会被解析，越出工作区即拒绝。
 
 <div align="center">
   <picture>
@@ -147,9 +147,9 @@ altiora run "fix the failing test" --model deepseek-flash \
 
 ### 模型接入与选择
 
-`provider` 默认为 `openai`，走 OpenAI 兼容的 `chat/completions` 协议；设为 `"anthropic"` 时改用原生 Messages API（`https://api.anthropic.com`），设为 `"gemini"` 时改用原生 GenerateContent API（`https://generativelanguage.googleapis.com/v1beta`，`x-goog-api-key`，工具调用会原样回传 `thoughtSignature`）。OpenAI 兼容厂商提供预设，自动填入 endpoint 与 key 变量：`deepseek`、`qwen`、`kimi`、`zhipu`、`xai`、`groq`、`mistral`、`openrouter` 与 `ollama`（无需 key）。profile 设置这些 provider 时继承对应预设，除非显式写了 `baseUrl` 或 `apiKeyEnv`；顶层 `provider` 同理。`altiora models --presets` 打印完整表格。
+`provider` 默认为 `openai`，走 OpenAI 兼容的 `chat/completions` 协议；设为 `"anthropic"` 时改用原生 Messages API（`https://api.anthropic.com`），设为 `"gemini"` 时改用原生 GenerateContent API（`https://generativelanguage.googleapis.com/v1beta`，`x-goog-api-key`，工具调用会原样回传 `thoughtSignature`）。OpenAI 兼容厂商提供预设，自动填入 endpoint 与 key 变量：`deepseek`、`qwen`、`kimi`、`zhipu`、`minimax`、`mimo`、`xai`、`opencode`、`opencode-go` 与 `openrouter`。profile 设置这些 provider 时继承对应预设，除非显式写了 `baseUrl` 或 `apiKeyEnv`；顶层 `provider` 同理。`altiora models --presets` 打印完整表格。
 
-厂商当前模型 ID（2026 年 12 月）：`claude-fable-5-2`、`claude-opus-5-5`、`claude-sonnet-5-5`、`claude-haiku-5-5`（1M 上下文、128K 输出）；`deepseek-flash`、`deepseek-v4-pro`（1M 上下文、最高 384K 输出）；Gemini 4（`gemini-4-argon`、`gemini-4-carbon`）与 `gemini-3.8-flash`、`gemini-3.1-pro-preview`。模型 ID 轮换很快，`--live` 会读取各 endpoint 的实时列表。
+厂商当前模型 ID（2026 年 12 月）：OpenAI `gpt-6.2-astra`、`gpt-6.2-sol`、`gpt-6-astra`；Anthropic `claude-fable-5-2`、`claude-opus-5-5`、`claude-sonnet-5-5`、`claude-haiku-5-5`（1M 上下文、128K 输出）；Gemini 4 `gemini-4-neon`、`gemini-4-argon`、`gemini-4-carbon`、`gemini-4-hydrogen`；DeepSeek `deepseek-flash`、`deepseek-v4-pro`（1M 上下文、最高 384K 输出）；Qwen `qwen4-max`、`qwen4-35b-a3b`；Kimi `kimi-k3.1-pro`；智谱 `glm-5.4`；MiniMax `MiniMax-M4`。模型 ID 轮换很快，桌面模型卡会为每个预设列出几个候选，`--live` 会读取各 endpoint 的实时列表。
 
 ```json
 {
@@ -157,13 +157,15 @@ altiora run "fix the failing test" --model deepseek-flash \
   "model": "gemini-4-argon",
   "models": {
     "ds": { "provider": "deepseek", "model": "deepseek-v4-pro" },
-    "local": { "provider": "ollama", "model": "your-local-model" }
+    "zen": { "provider": "opencode", "model": "gpt-5.5" }
   },
   "routing": { "compaction": "ds" }
 }
 ```
 
 `models.<name>` 声明可复用 profile，携带自己的 `provider`、`model`、`baseUrl`、`apiKeyEnv`、`contextWindow`、`temperature` 与 `maxOutputTokens`；`routing` 可把压缩、默认子智能体、explore、planner、executor 指向某个 profile。`altiora models [--live] [--json]` 列出当前模型与全部 profile，`--live` 还会查询各 endpoint。`/model <profile|model>` 在两轮之间切换：命中配置 profile 时一并切换 provider、endpoint 与 key，未命中则按当前 endpoint 的临时模型名处理。桌面模型胶囊提供同样的 profile 列表，运行中拒绝切换。
+
+桌面新增模型适配卡：未配置模型时启动即弹出，模型胶囊菜单末尾也固定提供「模型管理」。选择厂商预设后，可直接点选候选模型名或手动填写，再输入 API key 保存；应用会把 `provider`、`model`、`apiKeyEnv` 写入配置文件（保留时间戳备份），用系统凭据能力加密保存 key（`credentials.json`，经 Electron `safeStorage`），并直接重载运行时，无需重启。环境变量仍优先于已保存的 key。
 
 会话是用户数据目录下的只追加 JSONL 文件。每一轮、每次尝试、每个工具调用、每次权限判定与工具结果都会被记录；模型上下文由该日志投影，因此被中断的工具调用会在恢复时结算。
 
@@ -213,7 +215,7 @@ altiora schedule watch
 
 每个服务的可选字段：`env`（附加环境变量）、`cwd`（工作目录，相对路径按工作区解析）、`timeoutMs`（每请求硬超时，默认 30000）、`enabled`（设为 `false` 跳过该服务）。每个服务是一个子进程，用参数数组启动，绝不经过 shell。
 
-工具以 `mcp_<server>_<tool>` 暴露，与内置工具走同一套权限规则：无匹配规则的调用在 `default` 模式下询问，在 `plan` 与 `unattended` 下直接拒绝；服务声明的 `readOnlyHint` 会把工具标记为只读。项目级服务仅在项目配置受信任时加载（`--trust-project` 或 `permissions.trustProjectConfig`），因为启动服务就是执行代码。
+工具以 `mcp_<server>_<tool>` 暴露，与内置工具走同一套权限规则：无匹配规则的调用在 `default` 与 `auto` 模式下询问，在 `plan` 与 `unattended` 下直接拒绝，在 `full` 下放行；服务声明的 `readOnlyHint` 会把工具标记为只读。项目级服务仅在项目配置受信任时加载（`--trust-project` 或 `permissions.trustProjectConfig`），因为启动服务就是执行代码。
 
 启动失败、崩溃或超时的服务会被隔离：在 stderr 报告不可用，运行不带它的工具继续。运行结束或中止时所有服务都会被终止，不留孤儿进程。
 
@@ -259,7 +261,7 @@ Hooks 在允许的工具调用前后运行。在用户配置或受信任的 `.al
 - **工作模式**：Altiora 字标下方的三段按钮在 通用（写代码、跑命令、改文件）、科研（查证一手资料）与 三维（自动生成并迭代 3D 模型，专属提示词套件规划中）之间切换。选择本地持久化，只改变每轮运行的系统提示。
 - **侧栏**：新任务与自动化入口、收纳技能/连接/设置/关于的应用菜单，以及分组行在闭合与展开文件夹之间动画切换的工作区列表。技能与连接打开只读面板，列出发现的 markdown 技能与已声明的 MCP 服务器（含工具数与启动错误）。会话标题取自日志中的首条用户消息；搜索可过滤，排序控件在最近与名称之间切换。
 - **进度面板**：常驻列，含计划、工作文件与技能三张卡片。结果文件仅在写入成功后收集，历史回放会重建计划、文件列表与已用工具标签。
-- **输入舱**：权限标签打开菜单，在 `default / plan / unattended`（每次询问 / 计划只读 / 自动执行）之间切换；模型标签显示当前模型及其上下文窗口。
+- **输入舱**：权限标签打开菜单，在 `default / plan / auto / full`（每次询问 / 计划只读 / 自动审批 / 完全访问）之间切换；模型标签显示当前模型及其上下文窗口。
 - **设置**：语言（中文或英文）与主题（浅色或深色），均在本地持久化。
 
 调度器随应用启动、退出时停止，因此窗口打开期间定时任务会照常触发。

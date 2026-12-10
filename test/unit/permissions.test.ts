@@ -31,6 +31,31 @@ test("unattended mode turns ask into deny", () => {
   assert.match(decision.reason, /unattended/);
 });
 
+test("auto mode approves safe asks but keeps risky ones", () => {
+  const engine = createPermissionEngine({
+    mode: "auto",
+    cwd: "/p",
+    platform: "linux",
+    rules: [parseRuleString("bash(rm *)", "deny", "d"), parseRuleString("write(src/**)", "ask", "a")],
+  });
+  const unmatched = engine.decide({ tool: "bash", resources: ["npm test"], readOnly: false });
+  assert.equal(unmatched.effect, "allow");
+  assert.match(unmatched.reason, /auto/);
+  assert.equal(engine.decide({ tool: "write", resources: ["/p/src/a.ts"], readOnly: false }).effect, "allow");
+  assert.equal(engine.decide({ tool: "bash", resources: ["rm -rf src"], readOnly: false }).effect, "deny");
+  const risky = createPermissionEngine({ mode: "auto", cwd: "/p", platform: "linux", rules: [] });
+  assert.equal(risky.decide({ tool: "bash", resources: ["rm -rf src"], readOnly: false }).effect, "ask");
+  assert.equal(risky.decide({ tool: "mcp_demo_call", resources: [], readOnly: false }).effect, "ask");
+  assert.equal(risky.decide({ tool: "write", resources: ["/etc/passwd"], readOnly: false }).effect, "ask");
+});
+
+test("full access approves every ask", () => {
+  const engine = createPermissionEngine({ mode: "full", cwd: "/p", platform: "linux", rules: [] });
+  assert.equal(engine.decide({ tool: "bash", resources: ["rm -rf src"], readOnly: false }).effect, "allow");
+  assert.equal(engine.decide({ tool: "mcp_demo_call", resources: [], readOnly: false }).effect, "allow");
+  assert.equal(engine.decide({ tool: "write", resources: ["/etc/passwd"], readOnly: false }).effect, "allow");
+});
+
 test("plan mode blocks writes even when allowed by a rule", () => {
   const engine = createPermissionEngine({
     mode: "plan",

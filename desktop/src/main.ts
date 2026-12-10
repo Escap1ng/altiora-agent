@@ -1,4 +1,5 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, shell } from "electron";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { readFile, readdir, stat } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,8 +13,10 @@ import {
   workspacePathPayload,
 } from "./ipc-payloads.js";
 import { exportMemory, importMemory } from "./memory-store.js";
+import { buildModelConfig } from "./model-config.js";
 import { TerminalHost } from "./terminal.js";
 import { resolveAppPaths, sessionDirFor } from "../core-dist/config/paths.js";
+import { defaultApiKeyEnvFor, PROVIDER_PRESETS } from "../core-dist/providers/presets.js";
 import { nextRun } from "../core-dist/schedule/cron.js";
 import { Scheduler, recomputeNext } from "../core-dist/schedule/scheduler.js";
 import { loadSchedules, newScheduleId, saveSchedules, type ScheduleEntry } from "../core-dist/schedule/store.js";
@@ -25,6 +28,60 @@ let scheduler: Scheduler | undefined;
 
 function scheduleDir(): string {
   return resolveAppPaths(process.env).dataDir;
+}
+
+function readJsonObject(file: string): Record<string, unknown> {
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
+    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function credentialsFile(): string {
+  return join(resolveAppPaths(process.env).configDir, "credentials.json");
+}
+
+async function storedCredentials(): Promise<Record<string, string>> {
+  const keys: Record<string, string> = {};
+  if (!(await safeStorage.isAsyncEncryptionAvailable())) return keys;
+  for (const [name, value] of Object.entries(readJsonObject(credentialsFile()))) {
+    if (typeof value !== "string") continue;
+    try {
+      let decrypted = await safeStorage.decryptStringAsync(Buffer.from(value, "base64"));
+      if (decrypted.shouldReEncrypt) decrypted = await safeStorage.decryptStringAsync(Buffer.from(value, "base64"));
+      keys[name] = decrypted.result;
+    } catch {
+      continue;
+    }
+  }
+  return keys;
+}
+
+async function runtimeEnv(): Promise<NodeJS.ProcessEnv> {
+  return { ...(await storedCredentials()), ...process.env };
+}
+
+async function saveCredential(name: string, key: string): Promise<{ ok: true } | { ok: false; message: string }> {
+  if (!(await safeStorage.isAsyncEncryptionAvailable())) {
+    return { ok: false, message: `secure storage is unavailable; set ${name} in the environment instead` };
+  }
+  const file = credentialsFile();
+  const entries = readJsonObject(file);
+  entries[name] = (await safeStorage.encryptStringAsync(key)).toString("base64");
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, `${JSON.stringify(entries, null, 2)}\n`, "utf8");
+  return { ok: true };
+}
+
+function backupConfig(file: string): void {
+  if (!existsSync(file)) return;
+  const directory = join(resolveAppPaths(process.env).configDir, "backups");
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, `config.json.${Date.now()}.json`), readFileSync(file));
 }
 
 let window: BrowserWindow | undefined;
@@ -289,7 +346,7 @@ ipcMain.handle("altiora:read-file", async (_event, target: unknown) => {
 
 ipcMain.handle("altiora:set-mode", (_event, mode: unknown) => {
   if (service === undefined) return { ok: false, message: startupError ?? "starting" };
-  if (mode !== "default" && mode !== "plan" && mode !== "unattended") {
+  if (mode !== "default" && mode !== "plan" && mode !== "unattended" && mode !== "auto" && mode !== "full") {
     return { ok: false, message: "invalid permission mode" };
   }
   service.setMode(mode);
@@ -308,6 +365,68 @@ ipcMain.handle("altiora:set-model", async (_event, target: unknown) => {
   const payload = modelTargetPayload(target);
   if (!payload.ok) return payload;
   return service.switchModel(payload.value);
+});
+
+ipcMain.handle("altiora:model-presets", () => ({
+  ok: true,
+  presets: PROVIDER_PRESETS.map((preset) => ({
+    id: preset.id,
+    kind: preset.kind,
+    displayName: preset.displayName,
+    baseUrl: preset.baseUrl,
+    apiKeyEnv: preset.apiKeyEnv,
+    models: [...preset.models],
+    requiresApiKey: preset.requiresApiKey !== false,
+  })),
+}));
+
+ipcMain.handle("altiora:configure-model", async (_event, payload: unknown) => {
+  if (service === undefined) return { ok: false, message: startupError ?? "starting" };
+  if (typeof payload !== "object" || payload === null) {
+    return { ok: false, message: "invalid model configuration" };
+  }
+  const record = payload as Record<string, unknown>;
+  const provider = record["provider"];
+  const model = record["model"];
+  const baseUrl = record["baseUrl"];
+  const apiKey = record["apiKey"];
+  if (typeof provider !== "string" || provider.trim() === "" || provider.length > 64) {
+    return { ok: false, message: "provider must be a non-empty string" };
+  }
+  if (typeof model !== "string" || model.trim() === "" || model.length > 200) {
+    return { ok: false, message: "model must be a non-empty string" };
+  }
+  if (baseUrl !== undefined && (typeof baseUrl !== "string" || baseUrl.length > 500)) {
+    return { ok: false, message: "baseUrl must be a string" };
+  }
+  if (apiKey !== undefined && (typeof apiKey !== "string" || apiKey.length > 1000)) {
+    return { ok: false, message: "apiKey must be a string" };
+  }
+  const key = typeof apiKey === "string" ? apiKey : "";
+  const paths = resolveAppPaths(process.env);
+  const existing = readJsonObject(paths.configFile);
+  const keyEnv =
+    defaultApiKeyEnvFor(provider) ??
+    (typeof existing["apiKeyEnv"] === "string" ? existing["apiKeyEnv"] : "ALTIORA_API_KEY");
+  const stored = await storedCredentials();
+  const built = buildModelConfig(existing, {
+    provider,
+    model,
+    apiKey: key,
+    hasStoredKey: stored[keyEnv] !== undefined,
+    ...(typeof baseUrl === "string" ? { baseUrl } : {}),
+  });
+  if (!built.ok) return built;
+  if (key.trim() !== "") {
+    const saved = await saveCredential(built.apiKeyEnv, key.trim());
+    if (!saved.ok) return saved;
+  }
+  backupConfig(paths.configFile);
+  mkdirSync(dirname(paths.configFile), { recursive: true });
+  writeFileSync(paths.configFile, `${JSON.stringify(built.config, null, 2)}\n`, "utf8");
+  const reloaded = await service.reloadModel(await runtimeEnv());
+  if (!reloaded.ok) return reloaded;
+  return { ok: true, state: reloaded.state };
 });
 
 ipcMain.handle("altiora:open-folder", async (_event, target: unknown) => {
@@ -453,13 +572,13 @@ void app.whenReady().then(async () => {
   if (process.platform !== "darwin") Menu.setApplicationMenu(null);
   createWindow();
 
-  scheduler = new Scheduler({ env: process.env, version: app.getVersion() });
+  scheduler = new Scheduler({ env: await runtimeEnv(), version: app.getVersion() });
   scheduler.start();
 
   try {
     service = await AgentService.create({
       cwd: process.env.ALTIORA_WORKSPACE ?? process.cwd(),
-      env: process.env,
+      env: await runtimeEnv(),
       version: app.getVersion(),
       send,
     });

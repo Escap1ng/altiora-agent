@@ -143,23 +143,6 @@ test("a vendor preset supplies the endpoint and key env", () => {
   assert.equal(profiles.explore.apiKey, "ds-key");
 });
 
-test("a local preset without a required key does not fail resolution", () => {
-  const profiles = expectOk(
-    resolveProfiles(
-      config({
-        models: {
-          local: { provider: "ollama", model: "qwen3.8:27b" },
-        },
-        routing: { planner: "local" },
-      }),
-      env,
-    ),
-  );
-  assert.equal(profiles.planner.provider, "ollama");
-  assert.equal(profiles.planner.baseUrl, "http://127.0.0.1:11434/v1");
-  assert.equal(profiles.planner.apiKey, "");
-});
-
 test("switching to a vendor profile rewrites endpoint and key env", () => {
   const base = config({
     models: {

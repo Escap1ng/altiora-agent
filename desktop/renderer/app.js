@@ -82,6 +82,17 @@ const infoEl = $("#info");
 const infoTitleEl = $("#info-title");
 const infoBodyEl = $("#info-body");
 const infoCloseEl = $("#info-close");
+const setupEl = $("#model-setup");
+const setupPresetsEl = $("#setup-presets");
+const setupModelEl = $("#setup-model");
+const setupModelOptionsEl = $("#setup-model-options");
+const setupKeyEl = $("#setup-key");
+const setupBaseEl = $("#setup-base");
+const setupHintEl = $("#setup-hint");
+const setupErrorEl = $("#setup-error");
+const setupSaveEl = $("#setup-save");
+const setupCancelEl = $("#setup-cancel");
+const settingsModelEl = $("#settings-model");
 const settingsEl = $("#settings");
 const settingsCloseEl = $("#settings-close");
 const memoryExportEl = $("#memory-export");
@@ -107,6 +118,11 @@ const actions = {
 
 let busy = false;
 let modelChoices = [];
+let modelValue = "";
+let modelProvider = "";
+let modelBaseUrl = "";
+let setupPresetsList = [];
+let setupProvider = "";
 let currentSessionId = "";
 let currentWorkspacePath = "";
 let currentMode = "default";
@@ -1217,9 +1233,11 @@ function closeConfirm(approved) {
 function localizeReason(raw) {
   if (typeof raw !== "string" || raw === "") return raw;
   const unattended = "; unattended mode turns ask into deny";
+  const autoRisk = "; auto mode asks for risky operations";
   let text = raw;
   let suffix = "";
   if (text.endsWith(unattended)) { text = text.slice(0, -unattended.length); suffix = "; " + t("reason.unattended"); }
+  else if (text.endsWith(autoRisk)) { text = text.slice(0, -autoRisk.length); suffix = "; " + t("reason.auto"); }
   let head;
   if (text === "no matching rule") head = t("reason.noRule");
   else if (text === "read-only tool") head = t("reason.readOnly");
@@ -1253,6 +1271,103 @@ function showInfo(title, lines) {
   for (const l of lines) { const p = document.createElement("p"); p.textContent = l; infoBodyEl.append(p); }
   infoEl.hidden = false; infoCloseEl.focus();
 }
+function renderSetupPresets() {
+  setupPresetsEl.replaceChildren();
+  for (const preset of setupPresetsList) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = `setup-preset${preset.id === setupProvider ? " active" : ""}`;
+    const name = document.createElement("span");
+    name.className = "setup-preset-name";
+    name.textContent = preset.displayName;
+    const meta = document.createElement("span");
+    meta.className = "setup-preset-meta";
+    meta.textContent = preset.requiresApiKey ? preset.apiKeyEnv : t("setup.optionalKey");
+    button.append(name, meta);
+    button.addEventListener("click", () => {
+      setupProvider = preset.id;
+      renderSetupPresets();
+      updateSetupHint();
+    });
+    setupPresetsEl.append(button);
+  }
+}
+function renderSetupModelOptions() {
+  setupModelOptionsEl.replaceChildren();
+  const preset = setupPresetsList.find((entry) => entry.id === setupProvider);
+  const models = preset === undefined || !Array.isArray(preset.models) ? [] : preset.models;
+  const selected = setupModelEl.value.trim();
+  for (const model of models) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = `setup-model-option${selected === model ? " active" : ""}`;
+    button.textContent = model;
+    button.addEventListener("click", () => {
+      setupModelEl.value = model;
+      renderSetupModelOptions();
+    });
+    setupModelOptionsEl.append(button);
+  }
+}
+function updateSetupHint() {
+  const preset = setupPresetsList.find((entry) => entry.id === setupProvider);
+  if (preset === undefined) {
+    setupHintEl.textContent = "";
+    setupModelOptionsEl.replaceChildren();
+    return;
+  }
+  const key = preset.requiresApiKey ? preset.apiKeyEnv : t("setup.optionalKey");
+  setupHintEl.textContent = t("setup.hint", { kind: preset.kind, baseUrl: preset.baseUrl, key });
+  const models = Array.isArray(preset.models) ? preset.models : [];
+  setupModelEl.placeholder = models.length > 0 ? models[0] : t("setup.modelPlaceholder");
+  renderSetupModelOptions();
+}
+async function openModelSetup() {
+  if (busy) { addNotice(t("model.switchBusy"), "warn"); return; }
+  const r = await api.modelPresets();
+  if (r.ok !== true) { addNotice(r.message ?? "cannot load model presets", "error"); return; }
+  setupPresetsList = Array.isArray(r.presets) ? r.presets : [];
+  if (setupPresetsList.length === 0) return;
+  setupProvider = setupPresetsList.some((preset) => preset.id === modelProvider)
+    ? modelProvider
+    : setupPresetsList[0].id;
+  setupModelEl.value = modelValue;
+  setupKeyEl.value = "";
+  const preset = setupPresetsList.find((entry) => entry.id === setupProvider);
+  const presetBase = preset === undefined ? "" : preset.baseUrl.replace(/\/+$/, "");
+  setupBaseEl.value =
+    modelBaseUrl !== "" && modelBaseUrl.replace(/\/+$/, "") !== presetBase ? modelBaseUrl : "";
+  setupErrorEl.textContent = "";
+  renderSetupPresets();
+  updateSetupHint();
+  setupEl.hidden = false;
+  setupModelEl.focus();
+}
+function closeModelSetup() { setupEl.hidden = true; }
+setupCancelEl.addEventListener("click", closeModelSetup);
+setupModelEl.addEventListener("input", renderSetupModelOptions);
+setupEl.addEventListener("click", (e) => { if (e.target === setupEl) closeModelSetup(); });
+settingsModelEl.addEventListener("click", () => { settingsEl.hidden = true; void openModelSetup(); });
+setupSaveEl.addEventListener("click", async () => {
+  setupErrorEl.textContent = "";
+  const model = setupModelEl.value.trim();
+  if (model === "") { setupErrorEl.textContent = t("setup.errModel"); setupModelEl.focus(); return; }
+  setupSaveEl.disabled = true;
+  const r = await api.configureModel({
+    provider: setupProvider,
+    model,
+    baseUrl: setupBaseEl.value.trim(),
+    apiKey: setupKeyEl.value,
+  });
+  setupSaveEl.disabled = false;
+  if (r.ok !== true) { setupErrorEl.textContent = r.message ?? t("setup.failed"); return; }
+  setupNoticeShown = true;
+  closeModelSetup();
+  await refreshState();
+  promptEl.disabled = false;
+  sendEl.disabled = false;
+  addNotice(t("setup.applied", { model: r.state.model }));
+});
 function catalogRow(kind, entry) {
   const row = document.createElement("div"); row.className = "catalog-row";
   const head = document.createElement("div"); head.className = "catalog-head";
@@ -1606,6 +1721,7 @@ deleteConfirmBtnEl.addEventListener("click", async () => {
 });
 
 let lastCurrentList = [];
+let setupNoticeShown = false;
 async function refreshSessions() {
   const sessions = await api.sessions();
   pinnedEl.replaceChildren();
@@ -1718,7 +1834,7 @@ async function openSession(id) {
 function applyModeUI(mode) {
   currentMode = mode;
   modeChipLabelEl.textContent = t(`mode.${mode}`);
-  modeChipEl.classList.remove("mode-default", "mode-plan", "mode-unattended");
+  modeChipEl.classList.remove("mode-default", "mode-plan", "mode-unattended", "mode-auto", "mode-full");
   modeChipEl.classList.add(`mode-${mode}`);
 }
 async function setMode(mode) {
@@ -1736,8 +1852,12 @@ const MODE_ITEMS = [
     icon: "M4 2.6h5.2L12.4 5.8v7.6H4z M9.2 2.6v3.2h3.2 M6 8.2h4.2 M6 10.6h3",
   },
   {
-    mode: "unattended",
-    icon: "M9 2L4.4 8.6h3.4L6.9 14l4.7-6.8H8.1z",
+    mode: "auto",
+    icon: "M9 2.4a6.6 6.6 0 1 0 0 13.2 6.6 6.6 0 0 0 0-13.2z M6 9.2l2 2 4-4.2",
+  },
+  {
+    mode: "full",
+    icon: "M9 2.4a6.6 6.6 0 1 0 0 13.2 6.6 6.6 0 0 0 0-13.2z M9 5.6v4.2 M9 12.2v.4",
   },
 ];
 modeChipEl.addEventListener("click", () => {
@@ -1745,7 +1865,7 @@ modeChipEl.addEventListener("click", () => {
     label: t(`mode.${mode}`),
     desc: t(`mode.${mode}.desc`),
     icon,
-    danger: mode === "unattended",
+    danger: mode === "full",
     radio: true,
     checked: currentMode === mode,
     onSelect: () => void setMode(mode),
@@ -1853,9 +1973,21 @@ async function refreshState() {
       : t("session.new");
   appVersion = s.version;
   modelChoices = Array.isArray(s.models) ? s.models : [];
-  modelChipEl.textContent = s.model;
+  modelValue = typeof s.model === "string" ? s.model : "";
+  modelProvider = typeof s.provider === "string" ? s.provider : "";
+  modelBaseUrl = typeof s.baseUrl === "string" ? s.baseUrl : "";
+  modelChipEl.textContent = modelValue === "" ? t("model.unset") : modelValue;
   modelChipEl.title = t("model.title", { n: s.contextWindow.toLocaleString(), source: s.contextWindowSource });
-  envModelEl.textContent = s.model;
+  envModelEl.textContent = modelValue === "" ? t("model.unset") : modelValue;
+  envModelEl.title = modelValue;
+  envWindowEl.textContent = `${s.contextWindow.toLocaleString()} (${s.contextWindowSource})`;
+  if (modelValue === "") {
+    promptEl.disabled = true; sendEl.disabled = true;
+    if (!setupNoticeShown) {
+      setupNoticeShown = true;
+      void openModelSetup();
+    }
+  }
   envModelEl.title = s.model;
   envWindowEl.textContent = `${s.contextWindow.toLocaleString()} (${s.contextWindowSource})`;
   envPermissionEl.textContent = t(`mode.${s.permissionMode}`);
@@ -2072,28 +2204,24 @@ async function switchModel(target) {
 }
 
 modelChipEl.addEventListener("click", () => {
-  if (modelChoices.length === 0) {
-    showInfo(t("info.model.title"), [
-      t("info.model.1", { model: modelChipEl.textContent }),
-      t("info.model.3"),
-    ]);
-    return;
-  }
   if (busy) {
     addNotice(t("model.switchBusy"), "warn");
     return;
   }
-  openMenu(
-    modelChipEl,
-    modelChoices.map((choice) => ({
-      label: choice.name === "main" ? choice.model : choice.name,
-      desc: `${choice.model} · ${choice.provider} · ${choice.contextWindow === "auto" ? "auto" : choice.contextWindow.toLocaleString()}`,
-      radio: true,
-      checked: choice.active === true,
-      onSelect: () => void switchModel(choice.name),
-    })),
-    { wide: true },
-  );
+  const items = modelChoices.map((choice) => ({
+    label: choice.name === "main" ? choice.model : choice.name,
+    desc: `${choice.model} · ${choice.provider} · ${choice.contextWindow === "auto" ? "auto" : choice.contextWindow.toLocaleString()}`,
+    radio: true,
+    checked: choice.active === true,
+    onSelect: () => void switchModel(choice.name),
+  }));
+  if (items.length > 0) items.push({ gap: true });
+  items.push({
+    label: t("setup.manage"),
+    icon: "M8 5.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5z M8 2.2v1.4 M8 12.4v1.4 M2.2 8h1.4 M12.4 8h1.4 M3.9 3.9l1 1 M11.1 11.1l1 1 M12.1 3.9l-1 1 M4.9 11.1l-1 1",
+    onSelect: () => void openModelSetup(),
+  });
+  openMenu(modelChipEl, items, { wide: true });
 });
 
 promptEl.addEventListener("keydown", (e) => {
@@ -2143,6 +2271,7 @@ document.addEventListener("keydown", (e) => {
   }
   if (e.key === "Escape") {
     if (isMenuOpen()) { e.preventDefault(); closeMenu(); return; }
+    if (!setupEl.hidden) { e.preventDefault(); closeModelSetup(); return; }
     if (!deleteConfirmEl.hidden) { e.preventDefault(); closeDeleteConfirm(); return; }
     if (!wsDialogEl.hidden) { e.preventDefault(); closeWsDialog(); return; }
     if (!quickOpenEl.hidden) { e.preventDefault(); closeQuickOpen(); return; }

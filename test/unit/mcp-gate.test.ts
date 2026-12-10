@@ -42,7 +42,7 @@ function engine(mode: PermissionMode, rules: ReturnType<typeof parseRuleString>[
   return createPermissionEngine({ mode, rules, cwd: process.cwd(), platform: process.platform });
 }
 
-test("unmatched mcp calls ask in default mode and deny in plan/unattended", () => {
+test("unmatched mcp calls ask in default and auto, deny in plan/unattended and pass in full", () => {
   const request = { tool: "mcp_mock_echo", resources: [], readOnly: false };
   const byDefault = engine("default", []);
   assert.equal(byDefault.decide(request).effect, "ask");
@@ -51,6 +51,8 @@ test("unmatched mcp calls ask in default mode and deny in plan/unattended", () =
   assert.equal(unattended.effect, "deny");
   assert.match(unattended.reason, /unattended/);
   assert.equal(engine("plan", []).decide(request).effect, "deny");
+  assert.equal(engine("auto", []).decide(request).effect, "ask");
+  assert.equal(engine("full", []).decide(request).effect, "allow");
 });
 
 test("readOnlyHint mcp tools are allowed without a rule", () => {

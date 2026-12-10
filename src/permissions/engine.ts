@@ -1,3 +1,4 @@
+import { isAbsolute, relative, resolve } from "node:path";
 import type { PermissionMode, PermissionRule } from "../config/schema.ts";
 import { matchesResource, normalizeRules } from "./rules.ts";
 
@@ -19,6 +20,23 @@ export interface PermissionEngine {
 }
 
 const PRIORITY: Record<PermissionDecision["effect"], number> = { allow: 0, ask: 1, deny: 2 };
+
+const RISKY_COMMAND =
+  /(^|[\s;&|])(rm|del|erase|rmdir|format|shutdown|taskkill|kill|pkill|curl|wget|ssh|scp|chmod|chown)(\s|$)|git\s+push\b|git\s+clean\b|git\s+reset\s+--hard|git\s+(checkout|restore)\s+--|npm\s+(install|i|publish)\b|pnpm\s+(install|add|publish)\b|yarn\s+(install|add|publish)\b|pip\s+install\b/i;
+
+function escapesWorkspace(resource: string, cwd: string): boolean {
+  const relativePath = relative(cwd, resolve(cwd, resource));
+  return relativePath !== "" && (relativePath.startsWith("..") || isAbsolute(relativePath));
+}
+
+function riskyRequest(request: PermissionRequest, cwd: string): boolean {
+  if (request.tool === "bash") {
+    return request.resources.some((resource) => RISKY_COMMAND.test(resource));
+  }
+  if (request.tool.startsWith("mcp_")) return true;
+  if (request.resources.length === 0) return true;
+  return request.resources.some((resource) => escapesWorkspace(resource, cwd));
+}
 
 export interface EngineOptions {
   mode: PermissionMode;
@@ -59,9 +77,12 @@ export function createPermissionEngine(options: EngineOptions): PermissionEngine
       } else if (request.readOnly) {
         effect = "allow";
         reason = "read-only tool";
+      } else if (mode === "default" || mode === "auto" || mode === "full") {
+        effect = "ask";
+        reason = "no matching rule";
       } else {
-        effect = mode === "default" ? "ask" : "deny";
-        reason = mode === "default" ? "no matching rule" : `${mode} mode`;
+        effect = "deny";
+        reason = `${mode} mode`;
       }
 
       if (mode === "plan" && !request.readOnly) {
@@ -69,6 +90,15 @@ export function createPermissionEngine(options: EngineOptions): PermissionEngine
       }
       if (mode === "unattended" && effect === "ask") {
         return { effect: "deny", reason: `${reason}; unattended mode turns ask into deny` };
+      }
+      if (mode === "auto" && effect === "ask") {
+        if (riskyRequest(request, options.cwd)) {
+          return { effect: "ask", reason: `${reason}; auto mode asks for risky operations` };
+        }
+        return { effect: "allow", reason: `${reason}; auto mode approves safe asks` };
+      }
+      if (mode === "full" && effect === "ask") {
+        return { effect: "allow", reason: `${reason}; full access approves asks` };
       }
       return ruleId === undefined ? { effect, reason } : { effect, reason, ruleId };
     },

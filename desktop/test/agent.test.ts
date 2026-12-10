@@ -305,3 +305,59 @@ test("catalog reports discovered skills and mcp server status", async () => {
     await server.close();
   }
 });
+
+test("opens unconfigured and refuses to run without a model", async () => {
+  const cwd = await workspace();
+  const env = envFor(cwd, "http://127.0.0.1:9");
+  delete env.ALTIORA_MODEL;
+  delete env.ALTIORA_API_KEY;
+  delete env.ALTIORA_BASE_URL;
+  const service = await AgentService.create({ cwd, env, version: "test", send: () => {} });
+  try {
+    assert.equal(service.state().model, "");
+    assert.ok(service.state().configFile.endsWith("config.json"));
+    const outcome = await service.run("hi");
+    assert.equal(outcome.ok, false);
+    assert.match(outcome.ok ? "" : outcome.message, /no model configured/);
+  } finally {
+    service.dispose();
+  }
+});
+
+test("reloads the runtime after a model configuration is written", async () => {
+  const cwd = await workspace();
+  const env = envFor(cwd, "http://127.0.0.1:9");
+  const service = await AgentService.create({ cwd, env, version: "test", send: () => {} });
+  try {
+    assert.equal(service.state().model, "test-model");
+    service.setMode("plan");
+    await mkdir(join(cwd, ".config"), { recursive: true });
+    await writeFile(
+      join(cwd, ".config", "config.json"),
+      JSON.stringify({
+        provider: "gemini",
+        model: "gemini-4-argon",
+        apiKeyEnv: "GEMINI_TEST_KEY",
+        contextWindow: 1000000,
+      }),
+    );
+    const reloadEnv = { ...env, GEMINI_TEST_KEY: "g-key" };
+    delete reloadEnv.ALTIORA_MODEL;
+    delete reloadEnv.ALTIORA_CONTEXT_WINDOW;
+    delete reloadEnv.ALTIORA_BASE_URL;
+    delete reloadEnv.ALTIORA_API_KEY;
+    const reloaded = await service.reloadModel(reloadEnv);
+    if (!reloaded.ok) assert.fail(reloaded.message);
+    assert.equal(reloaded.state.model, "gemini-4-argon");
+    assert.equal(reloaded.state.provider, "gemini");
+    assert.equal(reloaded.state.contextWindow, 1000000);
+    assert.equal(reloaded.state.permissionMode, "plan");
+    const log = await readFile(
+      join(service.sessionDirectory(), `${service.state().sessionId}.jsonl`),
+      "utf8",
+    );
+    assert.match(log, /model configured: gemini-4-argon \(gemini\)/);
+  } finally {
+    service.dispose();
+  }
+});

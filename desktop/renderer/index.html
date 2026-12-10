@@ -475,6 +475,35 @@
       </div>
     </div>
 
+    <div class="modal-backdrop" id="model-setup" hidden>
+      <div class="modal setup-modal">
+        <div class="modal-title" data-i18n="setup.title">配置模型</div>
+        <p class="setup-sub" data-i18n="setup.subtitle">选择厂商预设，填写模型与 API key；保存后立即生效。</p>
+        <div class="setup-presets" id="setup-presets"></div>
+        <div class="setup-fields">
+          <label class="ws-field">
+            <span class="ws-label" data-i18n="setup.model">模型 ID</span>
+            <input id="setup-model" class="ws-name-input" type="text" autocomplete="off" />
+          </label>
+          <div class="setup-model-options" id="setup-model-options"></div>
+          <label class="ws-field">
+            <span class="ws-label" data-i18n="setup.key">API Key</span>
+            <input id="setup-key" class="ws-name-input" type="password" autocomplete="off" />
+          </label>
+          <label class="ws-field">
+            <span class="ws-label" data-i18n="setup.baseUrl">Base URL（可选）</span>
+            <input id="setup-base" class="ws-name-input" type="text" autocomplete="off" />
+          </label>
+        </div>
+        <div class="setup-hint" id="setup-hint"></div>
+        <div class="setup-error" id="setup-error"></div>
+        <div class="modal-actions">
+          <button type="button" class="ghost" id="setup-cancel" data-i18n="cancel">取消</button>
+          <button type="button" id="setup-save" data-i18n="setup.save">保存并启用</button>
+        </div>
+      </div>
+    </div>
+
     <div class="modal-backdrop" id="settings" hidden>
       <div class="modal">
         <div class="modal-title" data-i18n="settings.title">设置</div>
@@ -499,6 +528,12 @@
               <button type="button" class="mode-tab" data-font-choice="sans" data-i18n="settings.fontSans">非衬线</button>
               <button type="button" class="mode-tab" data-font-choice="serif" data-i18n="settings.fontSerif">衬线</button>
             </div>
+          </div>
+          <div class="settings-row">
+            <span class="settings-label" data-i18n="settings.model">模型</span>
+            <span class="memory-actions">
+              <button type="button" id="settings-model" data-i18n="setup.manage">配置模型</button>
+            </span>
           </div>
           <div class="settings-row">
             <span class="settings-label" data-i18n="settings.memory">全局记忆</span>

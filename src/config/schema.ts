@@ -1,7 +1,7 @@
 import { defaultApiKeyEnvFor, defaultBaseUrlFor, providerKind } from "../providers/presets.ts";
 
 export type PermissionEffect = "allow" | "ask" | "deny";
-export type PermissionMode = "default" | "plan" | "unattended";
+export type PermissionMode = "default" | "plan" | "unattended" | "auto" | "full";
 export type ShellChoice = "auto" | "pwsh" | "powershell" | "bash" | "sh";
 export type ContextWindow = number | "auto";
 
@@ -249,7 +249,7 @@ export function resolveConfig(partial: Partial<Config> = {}): Config {
   };
 }
 
-const PERMISSION_MODES: ReadonlySet<string> = new Set(["default", "plan", "unattended"]);
+const PERMISSION_MODES: ReadonlySet<string> = new Set(["default", "plan", "unattended", "auto", "full"]);
 const PERMISSION_EFFECTS: ReadonlySet<string> = new Set(["allow", "ask", "deny"]);
 const SHELLS: ReadonlySet<string> = new Set(["auto", "pwsh", "powershell", "bash", "sh"]);
 const HOOK_EVENTS: ReadonlySet<string> = new Set(["pre_tool_use", "post_tool_use"]);

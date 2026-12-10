@@ -165,6 +165,12 @@ test("resolveConfig fills vendor preset endpoints and key envs", () => {
   const deepseek = resolveConfig({ provider: "deepseek" });
   assert.equal(deepseek.baseUrl, "https://api.deepseek.com");
   assert.equal(deepseek.apiKeyEnv, "DEEPSEEK_API_KEY");
+  const minimax = resolveConfig({ provider: "minimax" });
+  assert.equal(minimax.baseUrl, "https://api.minimax.cn/v1");
+  assert.equal(minimax.apiKeyEnv, "MINIMAX_API_KEY");
+  const mimo = resolveConfig({ provider: "mimo" });
+  assert.equal(mimo.baseUrl, "https://api.xiaomimimo.com/v1");
+  assert.equal(mimo.apiKeyEnv, "MIMO_API_KEY");
   const gemini = resolveConfig({ provider: "gemini" });
   assert.equal(gemini.baseUrl, "https://generativelanguage.googleapis.com");
   assert.equal(gemini.apiKeyEnv, "GEMINI_API_KEY");

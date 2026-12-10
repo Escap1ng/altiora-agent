@@ -57,7 +57,7 @@ const copy = {
         content: [{ type: "text", text:
           "Gemini and the vendor presets are in.\n\n" +
           "- `provider: \"gemini\"` streams through `v1beta:streamGenerateContent` and keeps `thoughtSignature` on tool calls\n" +
-          "- `deepseek`, `qwen`, `kimi`, `zhipu`, `xai`, `groq`, `mistral`, `openrouter` and `ollama` fill the endpoint and key variable\n" +
+          "- `deepseek`, `qwen`, `kimi`, `zhipu`, `minimax`, `mimo`, `xai`, `opencode`, `opencode-go` and `openrouter` fill the endpoint and key variable\n" +
           "- `altiora models --presets` prints the full table\n\n" +
           "`npm test` passes 362 tests across the CLI and the desktop shell." }],
       },
@@ -69,7 +69,7 @@ const copy = {
       '  { id: "deepseek", kind: "openai", baseUrl: "https://api.deepseek.com" },',
       '  { id: "qwen", kind: "openai", baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1" },',
       '  { id: "kimi", kind: "openai", baseUrl: "https://api.moonshot.cn/v1" },',
-      '  { id: "ollama", kind: "openai", baseUrl: "http://127.0.0.1:11434/v1" }',
+      '  { id: "opencode", kind: "openai", baseUrl: "https://opencode.ai/zen/v1" }',
       "];",
     ].join("\n"),
     confirm: { tool: "edit", resources: ["src/providers/presets.ts", "src/cli/models.ts"] },
@@ -117,7 +117,7 @@ const copy = {
         content: [{ type: "text", text:
           "Gemini 与厂商预设已经接入。\n\n" +
           "- `provider: \"gemini\"` 走 `v1beta:streamGenerateContent`，工具调用原样回传 `thoughtSignature`\n" +
-          "- `deepseek`、`qwen`、`kimi`、`zhipu`、`xai`、`groq`、`mistral`、`openrouter`、`ollama` 自动填入端点与 key 变量\n" +
+          "- `deepseek`、`qwen`、`kimi`、`zhipu`、`minimax`、`mimo`、`xai`、`opencode`、`opencode-go`、`openrouter` 自动填入端点与 key 变量\n" +
           "- `altiora models --presets` 打印完整预设表\n\n" +
           "`npm test` 通过 362 个测试，覆盖 CLI 与桌面壳。" }],
       },
@@ -129,7 +129,7 @@ const copy = {
       '  { id: "deepseek", kind: "openai", baseUrl: "https://api.deepseek.com" },',
       '  { id: "qwen", kind: "openai", baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1" },',
       '  { id: "kimi", kind: "openai", baseUrl: "https://api.moonshot.cn/v1" },',
-      '  { id: "ollama", kind: "openai", baseUrl: "http://127.0.0.1:11434/v1" }',
+      '  { id: "opencode", kind: "openai", baseUrl: "https://opencode.ai/zen/v1" }',
       "];",
     ].join("\n"),
     confirm: { tool: "edit", resources: ["src/providers/presets.ts", "src/cli/models.ts"] },

@@ -87,7 +87,7 @@ M9 has a head start: the `mcpServers` config schema, cross-layer merge and valid
 ### Implemented in the 2026-12-10 revision (M12, unreleased; target CLI 0.5.0)
 
 - Providers: a capability table (`src/providers/capabilities.ts`), a provider factory with per-endpoint caching (`factory.ts`), a native Anthropic Messages adapter (`anthropic.ts`) and a native Gemini GenerateContent adapter (`gemini.ts`) that streams `thought` text as reasoning, preserves `thoughtSignature` on text and function-call parts across turns, and maps `functionResponse` results by call id and name. Streaming text, tool_use/tool_result mapping, `input_json_delta` assembly, usage mapping (input plus cache reads), HTTP and stream-error mapping. The OpenAI-compatible wire format stays the default.
-- Vendor presets (`presets.ts`): `openai`, `anthropic`, `gemini` plus OpenAI-compatible `deepseek`, `qwen`, `kimi`, `zhipu`, `xai`, `groq`, `mistral`, `openrouter` and `ollama` (no key required). A preset supplies the default `baseUrl` and `apiKeyEnv` for the top-level provider and for profiles that set it; explicit values win. `altiora models --presets` lists them.
+- Vendor presets (`presets.ts`): `openai`, `anthropic`, `gemini` plus OpenAI-compatible `deepseek`, `qwen`, `kimi`, `zhipu`, `minimax`, `mimo`, `xai`, `opencode`, `opencode-go` and `openrouter`. A preset supplies the default `baseUrl` and `apiKeyEnv` for the top-level provider and for profiles that set it; explicit values win. `altiora models --presets` lists them.
 - Discovery is provider-aware (`models.ts`): OpenAI `/models` for `context_window`/`context_length`, Anthropic `/v1/models` for ids, Gemini `/v1beta/models` for `inputTokenLimit`/`outputTokenLimit` (non-generative entries skipped); windows fall back to config or the fallback constant. Doctor uses the same path. An Anthropic or Gemini config without an explicit `baseUrl` defaults to the vendor host.
 - Selection: `altiora models [--live] [--json]`; `/model <profile|model>` switches between turns, where a configured profile moves provider, `baseUrl`, `apiKeyEnv` and window with it and an unknown name is a raw model on the current endpoint; `run`/`chat` resolve a profile name passed to `--model`. Switches append a `notice` and re-resolve an `auto` window. The desktop adds `models` to state, a model-chip menu and `altiora:set-model`, refusing to switch mid-turn.
 - Per-model `temperature` and `maxOutputTokens` now reach provider requests for the main loop, subagents and the planner/executor handles.
@@ -105,7 +105,7 @@ Scope:
 - One child process per configured server, spawned with argument arrays (never `shell: true`); `env`, `cwd`, `timeoutMs`, `enabled` honored from config.
 - Servers start only when the project config is trusted; untrusted configs keep MCP disabled, matching the existing trust gate.
 - Tool names exposed as `mcp_<server>_<tool>`; schemas mapped into the tool registry; results mapped to tool results with truncation limits applied.
-- Permission rules apply to MCP tools like built-ins; unmatched MCP calls default to `ask`, and `unattended` turns them into `deny`.
+- Permission rules apply to MCP tools like built-ins; unmatched MCP calls default to `ask`, `unattended` turns them into `deny`, and `auto`/`full` keep the ask or approve it.
 - Server failure is isolated: a crashed or timed-out server marks its tools unavailable with a clear error, and never fails the whole run.
 - Clean shutdown on run end and on abort; no orphan processes on Windows.
 
@@ -183,7 +183,7 @@ Invariants (never traded away):
 
 - The append-only JSONL log is the only source of truth; model context, titles, stats and checkpoints are projections of it.
 - `src/core` emits `RunEvent` and never writes to stdout or imports providers/cli; wire formats stay in adapters.
-- Permissions are enforced by the harness with `deny -> ask -> allow` first-match; `unattended` maps ask to deny; hooks and MCP can never bypass the engine.
+- Permissions are enforced by the harness with `deny -> ask -> allow` first-match; `unattended` maps ask to deny, `auto` keeps risky asks, and `full` maps ask to allow; hooks and MCP can never bypass the engine.
 - Zero runtime dependencies unless a change removes more code than it adds; Windows first-class (argument arrays, `path.relative` containment, no `shell: true`).
 
 Optimizations, ordered by payoff:
@@ -223,7 +223,7 @@ Activity stream (the core surface):
 Composer:
 
 - Auto-growing textarea (1-8 rows), Enter sends, Shift+Enter newline.
-- Bottom row inside the pill: attach-style "+" opens the workspace picker; permission-mode chip cycles default/plan/unattended with a tooltip; model chip shows the active model (switching arrives with M12); right side holds the send button, which becomes a square stop button while running.
+- Bottom row inside the pill: attach-style "+" opens the workspace picker; permission-mode chip opens a menu for default/plan/auto/full; model chip shows the active model (switching arrives with M12); right side holds the send button, which becomes a square stop button while running.
 - Below the pill: a one-line hint "Enter to send - Shift+Enter for a new line" and the session's token estimate when available.
 
 Visual tokens:
