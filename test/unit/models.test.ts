@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fetchModelLimits } from "../../src/providers/models.ts";
+import { fetchModelLimits, listProviderModels } from "../../src/providers/models.ts";
 import { startMockServer } from "../mock/openai-server.ts";
 
 test("reads context_window and max_output for the requested model", async () => {
@@ -83,4 +83,29 @@ test("ignores implausible token counts", async () => {
   } finally {
     await mock.close();
   }
+});
+
+test("lists Anthropic models with the Anthropic headers", async () => {
+  const mock = await startMockServer(() => ({
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      data: [{ id: "claude-fable-5-2", display_name: "Claude Fable 5.2" }, { id: "claude-opus-5-5" }],
+      has_more: false,
+    }),
+  }));
+  try {
+    const base = mock.url.replace(/\/v1$/, "");
+    const models = await listProviderModels({ provider: "anthropic", baseUrl: base, apiKey: "secret" });
+    assert.deepEqual(models, [{ id: "claude-fable-5-2" }, { id: "claude-opus-5-5" }]);
+    assert.equal(mock.requests[0]?.url, "/v1/models?limit=1000");
+    assert.equal(mock.requests[0]?.headers["x-api-key"], "secret");
+    assert.equal(mock.requests[0]?.headers["anthropic-version"], "2023-06-01");
+    assert.equal(await fetchModelLimits({ provider: "anthropic", baseUrl: base, apiKey: "secret", model: "claude-fable-5-2" }), undefined);
+  } finally {
+    await mock.close();
+  }
+});
+
+test("returns undefined for an unknown provider", async () => {
+  assert.equal(await listProviderModels({ provider: "gemini", baseUrl: "https://example.com", apiKey: "k" }), undefined);
 });

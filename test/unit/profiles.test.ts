@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { resolveProfiles, type ModelRole, type ProfileResolution, type ResolvedProfile } from "../../src/config/profiles.ts";
+import {
+  resolveModelSwitch,
+  resolveProfiles,
+  type ModelRole,
+  type ProfileResolution,
+  type ResolvedProfile,
+} from "../../src/config/profiles.ts";
 import { resolveConfig, validateConfig, type Config } from "../../src/config/schema.ts";
 
 const env: NodeJS.ProcessEnv = { MAIN_KEY: "main-key", SMALL_KEY: "small-key" };
@@ -94,4 +100,65 @@ test("validateConfig checks model profiles, routing and subagents", () => {
   assert.ok(problems.some((problem) => problem.includes("models.weird.maxOutputTokens")));
   assert.ok(problems.some((problem) => problem.includes("routing.compaction")));
   assert.ok(problems.some((problem) => problem.includes("subagents.maxConcurrency")));
+});
+test("a profile can select the Anthropic provider and default host", () => {
+  const profiles = expectOk(
+    resolveProfiles(
+      config({
+        models: {
+          claude: { provider: "anthropic", model: "claude-fable-5-2", apiKeyEnv: "SMALL_KEY" },
+        },
+        routing: { subagentDefault: "claude" },
+      }),
+      env,
+    ),
+  );
+  assert.equal(profiles.subagent.provider, "anthropic");
+  assert.equal(profiles.subagent.baseUrl, "https://api.anthropic.com");
+  assert.equal(profiles.subagent.apiKey, "small-key");
+});
+
+test("rejects unknown providers", () => {
+  const resolution = resolveProfiles(config({ provider: "gemini" }), env);
+  assert.equal(resolution.ok, false);
+  if (resolution.ok) return;
+  assert.match(resolution.error, /unknown provider/);
+});
+
+test("switching to a profile rewrites provider, endpoint and window", () => {
+  const base = config({
+    models: {
+      claude: {
+        provider: "anthropic",
+        model: "claude-opus-5-5",
+        apiKeyEnv: "SMALL_KEY",
+        contextWindow: 1000000,
+      },
+    },
+  });
+  const switched = resolveModelSwitch(base, env, "claude");
+  if (!switched.ok) assert.fail(switched.error);
+  assert.equal(switched.value.config.model, "claude-opus-5-5");
+  assert.equal(switched.value.config.provider, "anthropic");
+  assert.equal(switched.value.config.baseUrl, "https://api.anthropic.com");
+  assert.equal(switched.value.config.apiKeyEnv, "SMALL_KEY");
+  assert.equal(switched.value.config.contextWindow, 1000000);
+  assert.equal(switched.value.profiles.main.provider, "anthropic");
+  assert.equal(switched.value.profiles.main.apiKey, "small-key");
+});
+
+test("switching to a raw model keeps the current endpoint", () => {
+  const base = config({ contextWindow: 64000 });
+  const switched = resolveModelSwitch(base, env, "some-new-model");
+  if (!switched.ok) assert.fail(switched.error);
+  assert.equal(switched.value.config.model, "some-new-model");
+  assert.equal(switched.value.config.provider, "openai");
+  assert.equal(switched.value.config.baseUrl, base.baseUrl);
+  assert.equal(switched.value.config.contextWindow, 64000);
+});
+
+test("an unknown profile name is treated as a raw model", () => {
+  const switched = resolveModelSwitch(config({}), env, "missing-profile");
+  if (!switched.ok) assert.fail(switched.error);
+  assert.equal(switched.value.config.model, "missing-profile");
 });

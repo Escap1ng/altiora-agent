@@ -4,6 +4,8 @@ import { parseArgs } from "node:util";
 import { loadConfig } from "../config/load.ts";
 import { projectConfigFile, resolveAppPaths, sessionDirFor } from "../config/paths.ts";
 import { validateConfig, type Config } from "../config/schema.ts";
+import { ANTHROPIC_VERSION } from "../providers/anthropic.ts";
+import { capabilitiesFor } from "../providers/capabilities.ts";
 
 export type DoctorStatus = "ok" | "warn" | "error";
 
@@ -128,9 +130,17 @@ async function checkProvider(
   fetchImpl: typeof fetch,
 ): Promise<DoctorCheck> {
   const base = config.baseUrl.replace(/\/+$/, "");
+  const capabilities = capabilitiesFor(config.provider);
+  if (capabilities === undefined) {
+    return { name: "provider", status: "error", detail: `unknown provider: ${config.provider}` };
+  }
+  const anthropic = capabilities.modelListing === "anthropic";
+  const url = anthropic ? `${base}/v1/models?limit=1000` : `${base}/models`;
   try {
-    const response = await fetchImpl(`${base}/models`, {
-      headers: { authorization: `Bearer ${apiKey}` },
+    const response = await fetchImpl(url, {
+      headers: anthropic
+        ? { "x-api-key": apiKey, "anthropic-version": ANTHROPIC_VERSION }
+        : { authorization: `Bearer ${apiKey}` },
       signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
     });
     if (response.status === 401 || response.status === 403) {
@@ -145,7 +155,7 @@ async function checkProvider(
         ? (payload as Record<string, unknown>)["data"]
         : undefined;
     const count = Array.isArray(data) ? data.length : 0;
-    return { name: "provider", status: "ok", detail: `reachable: ${base}/models (${count} models)` };
+    return { name: "provider", status: "ok", detail: `reachable: ${url} (${count} models)` };
   } catch (error) {
     return {
       name: "provider",

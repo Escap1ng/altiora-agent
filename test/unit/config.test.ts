@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { test } from "node:test";
 import { loadConfig } from "../../src/config/load.ts";
-import { DEFAULT_CONFIG, validateConfig } from "../../src/config/schema.ts";
+import { DEFAULT_CONFIG, resolveConfig, validateConfig } from "../../src/config/schema.ts";
 
 function isolatedEnv(): NodeJS.ProcessEnv {
   const dir = mkdtempSync(join(tmpdir(), "altiora-config-unit-"));
@@ -144,4 +144,19 @@ test("validateConfig rejects invalid hook entries", () => {
   for (const invalid of cases) {
     assert.notDeepEqual(validateConfig({ hooks: invalid }), [], JSON.stringify(invalid));
   }
+});
+
+test("validateConfig accepts a provider on model profiles", () => {
+  assert.deepEqual(validateConfig({ models: { claude: { model: "claude-fable-5-2", provider: "anthropic" } } }), []);
+  assert.match(
+    validateConfig({ models: { claude: { model: "m", provider: 7 as unknown as string } } })[0] ?? "",
+    /provider must be a non-empty string/,
+  );
+});
+
+test("resolveConfig defaults the base URL from the provider", () => {
+  const anthropic = resolveConfig({ provider: "anthropic" });
+  assert.equal(anthropic.baseUrl, "https://api.anthropic.com");
+  const explicit = resolveConfig({ provider: "anthropic", baseUrl: "https://proxy.example" });
+  assert.equal(explicit.baseUrl, "https://proxy.example");
 });

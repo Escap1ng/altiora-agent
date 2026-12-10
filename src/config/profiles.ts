@@ -1,4 +1,5 @@
-import type { Config, ContextWindow, RoutingConfig } from "./schema.ts";
+import { capabilitiesFor } from "../providers/capabilities.ts";
+import { ANTHROPIC_DEFAULT_BASE_URL, type Config, type ContextWindow, type RoutingConfig } from "./schema.ts";
 
 export type ModelRole = "main" | "compaction" | "subagent" | "explore" | "planner" | "executor";
 
@@ -15,8 +16,10 @@ export interface ResolvedProfile {
   role: ModelRole;
   name: string;
   model: string;
+  provider: string;
   baseUrl: string;
   apiKey: string;
+  apiKeyEnv: string;
   contextWindow: ContextWindow;
   temperature?: number;
   maxOutputTokens?: number;
@@ -35,12 +38,17 @@ export type ProfileResolution =
   | { ok: false; error: string };
 
 export function resolveProfiles(config: Config, env: NodeJS.ProcessEnv): ProfileResolution {
+  if (capabilitiesFor(config.provider) === undefined) {
+    return { ok: false, error: `unknown provider: ${config.provider}` };
+  }
   const main: ResolvedProfile = {
     role: "main",
     name: "main",
     model: config.model,
+    provider: config.provider,
     baseUrl: config.baseUrl,
     apiKey: env[config.apiKeyEnv] ?? "",
+    apiKeyEnv: config.apiKeyEnv,
     contextWindow: config.contextWindow,
     ...(config.temperature === undefined ? {} : { temperature: config.temperature }),
     ...(config.maxOutputTokens === undefined ? {} : { maxOutputTokens: config.maxOutputTokens }),
@@ -57,6 +65,10 @@ export function resolveProfiles(config: Config, env: NodeJS.ProcessEnv): Profile
     if (profile === undefined) {
       return { ok: false, error: `routing.${key} references unknown model profile: ${target}` };
     }
+    const provider = profile.provider ?? config.provider;
+    if (capabilitiesFor(provider) === undefined) {
+      return { ok: false, error: `unknown provider for model profile ${target}: ${provider}` };
+    }
     const apiKeyEnv = profile.apiKeyEnv ?? config.apiKeyEnv;
     const apiKey = env[apiKeyEnv] ?? "";
     if (apiKey === "") {
@@ -66,8 +78,16 @@ export function resolveProfiles(config: Config, env: NodeJS.ProcessEnv): Profile
       role,
       name: target,
       model: profile.model,
-      baseUrl: profile.baseUrl ?? config.baseUrl,
+      provider,
+      baseUrl:
+        profile.baseUrl ??
+        (profile.provider === undefined
+          ? config.baseUrl
+          : provider === "anthropic"
+            ? ANTHROPIC_DEFAULT_BASE_URL
+            : config.baseUrl),
       apiKey,
+      apiKeyEnv,
       contextWindow: profile.contextWindow ?? "auto",
       ...(profile.temperature === undefined ? {} : { temperature: profile.temperature }),
       ...(profile.maxOutputTokens === undefined ? {} : { maxOutputTokens: profile.maxOutputTokens }),
@@ -75,4 +95,58 @@ export function resolveProfiles(config: Config, env: NodeJS.ProcessEnv): Profile
   }
 
   return { ok: true, profiles };
+}
+
+export type SwitchResolution =
+  | { ok: true; value: { config: Config; profiles: Record<ModelRole, ResolvedProfile> } }
+  | { ok: false; error: string };
+
+export function resolveModelSwitch(config: Config, env: NodeJS.ProcessEnv, target: string): SwitchResolution {
+  const name = target.trim();
+  if (name === "") return { ok: false, error: "model target must be a non-empty string" };
+  const profile = config.models[name];
+  let next: Config;
+  if (profile === undefined) {
+    next = { ...config, model: name };
+  } else {
+    const provider = profile.provider ?? config.provider;
+    next = {
+      ...config,
+      provider,
+      model: profile.model,
+      baseUrl:
+        profile.baseUrl ??
+        (profile.provider === undefined
+          ? config.baseUrl
+          : provider === "anthropic"
+            ? ANTHROPIC_DEFAULT_BASE_URL
+            : config.baseUrl),
+      apiKeyEnv: profile.apiKeyEnv ?? config.apiKeyEnv,
+      contextWindow: profile.contextWindow ?? "auto",
+    };
+    if (profile.temperature !== undefined) next.temperature = profile.temperature;
+    if (profile.maxOutputTokens !== undefined) next.maxOutputTokens = profile.maxOutputTokens;
+  }
+  if (capabilitiesFor(next.provider) === undefined) {
+    return { ok: false, error: `unknown provider: ${next.provider}` };
+  }
+  const base = resolveProfiles(config, env);
+  if (!base.ok) return base;
+  const apiKey = env[next.apiKeyEnv] ?? "";
+  if (apiKey === "") {
+    return { ok: false, error: `missing api key for model: set ${next.apiKeyEnv}` };
+  }
+  const main: ResolvedProfile = {
+    role: "main",
+    name: "main",
+    model: next.model,
+    provider: next.provider,
+    baseUrl: next.baseUrl,
+    apiKey,
+    apiKeyEnv: next.apiKeyEnv,
+    contextWindow: next.contextWindow,
+    ...(next.temperature === undefined ? {} : { temperature: next.temperature }),
+    ...(next.maxOutputTokens === undefined ? {} : { maxOutputTokens: next.maxOutputTokens }),
+  };
+  return { ok: true, value: { config: next, profiles: { ...base.profiles, main } } };
 }

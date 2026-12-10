@@ -628,7 +628,7 @@ test("chat reports stats and switches models", async () => {
     assert.match(result.stdout, /turns=1 steps=1 /);
     assert.match(result.stdout, /tools=0 errors=0 denied=0 /);
     assert.match(result.stdout, /context=\d+\/128000 threshold=95200 source=config/);
-    assert.match(result.stdout, /model other window=128000 \(config\)/);
+    assert.match(result.stdout, /model other provider=openai window=128000 \(config\)/);
     assert.equal(server.requests.length, 1);
   } finally {
     await server.close();

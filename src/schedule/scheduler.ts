@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { Writable } from "node:stream";
-import { buildRuntime, prepareSession } from "../cli/runtime.ts";
+import { buildRuntime, prepareSession, providerRecordName } from "../cli/runtime.ts";
 import { sessionDirFor, resolveAppPaths } from "../config/paths.ts";
 import { runAgent } from "../core/loop.ts";
 import { createSubagentRunner } from "../core/subagent.ts";
@@ -54,6 +54,7 @@ export async function runScheduleEntry(entry: ScheduleEntry, options: SchedulerO
       directory,
       cwd: entry.cwd,
       model: config.model,
+      provider: providerRecordName(config.provider),
       version: options.version,
       resumeId: undefined,
       forkId: undefined,
@@ -92,6 +93,12 @@ export async function runScheduleEntry(entry: ScheduleEntry, options: SchedulerO
         platform: process.platform,
       },
       contextWindow,
+      ...(resolvedModels.main.temperature === undefined
+        ? {}
+        : { temperature: resolvedModels.main.temperature }),
+      ...(resolvedModels.main.maxOutputTokens === undefined
+        ? {}
+        : { maxOutputTokens: resolvedModels.main.maxOutputTokens }),
       reserveOutputTokens: config.reserveOutputTokens,
       subagentConcurrency: config.subagents.maxConcurrency,
       runSubagent: async (request, call) => {

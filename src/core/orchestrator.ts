@@ -10,6 +10,8 @@ export interface ModelHandle {
   provider: Provider;
   model: string;
   contextWindow: number;
+  temperature?: number;
+  maxOutputTokens?: number;
 }
 
 export interface PlannerOptions {
@@ -25,16 +27,20 @@ const PLAN_SHAPE = [
 ].join("\n");
 
 async function ask(
-  provider: Provider,
-  model: string,
+  handle: ModelHandle,
   prompt: string,
   signal: AbortSignal,
   policy: RetryPolicy,
 ): Promise<string> {
   let text = "";
   for await (const event of streamWithRetry(
-    provider,
-    { model, messages: [{ role: "user", content: prompt }] },
+    handle.provider,
+    {
+      model: handle.model,
+      messages: [{ role: "user", content: prompt }],
+      ...(handle.temperature === undefined ? {} : { temperature: handle.temperature }),
+      ...(handle.maxOutputTokens === undefined ? {} : { maxOutputTokens: handle.maxOutputTokens }),
+    },
     { signal, policy },
   )) {
     if (event.type === "text-delta") text += event.text;
@@ -116,8 +122,7 @@ export async function runPlanned(input: string, loop: LoopOptions, options: Plan
     emit({ type: "plan", plan, reason: "resume" });
   } else {
     const raw = await ask(
-      options.plannerModel.provider,
-      options.plannerModel.model,
+      options.plannerModel,
       planPrompt(input, loop.systemPrompt, options.planner.maxPlanSteps),
       loop.signal,
       loop.retry,
@@ -141,6 +146,12 @@ export async function runPlanned(input: string, loop: LoopOptions, options: Plan
     provider: options.executorModel.provider,
     model: options.executorModel.model,
     contextWindow: options.executorModel.contextWindow,
+    ...(options.executorModel.temperature === undefined
+      ? {}
+      : { temperature: options.executorModel.temperature }),
+    ...(options.executorModel.maxOutputTokens === undefined
+      ? {}
+      : { maxOutputTokens: options.executorModel.maxOutputTokens }),
     maxSteps: options.planner.stepMaxSteps,
   });
 
@@ -200,8 +211,7 @@ export async function runPlanned(input: string, loop: LoopOptions, options: Plan
     }
     revisions += 1;
     const raw = await ask(
-      options.plannerModel.provider,
-      options.plannerModel.model,
+      options.plannerModel,
       revisionPrompt(input, plan, reports, outcome.failure),
       loop.signal,
       loop.retry,

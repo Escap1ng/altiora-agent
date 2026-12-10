@@ -32,6 +32,8 @@ export interface SubagentModel {
   provider: Provider;
   model: string;
   contextWindow: number;
+  temperature?: number;
+  maxOutputTokens?: number;
 }
 
 export interface SubagentResult {
@@ -177,6 +179,8 @@ export function createSubagentRunner(
         estimator: new TokenEstimator(),
         compaction: deps.config.compaction,
         contextWindow: model.contextWindow,
+        ...(model.temperature === undefined ? {} : { temperature: model.temperature }),
+        ...(model.maxOutputTokens === undefined ? {} : { maxOutputTokens: model.maxOutputTokens }),
         reserveOutputTokens: deps.config.reserveOutputTokens,
         log,
         onEvent,

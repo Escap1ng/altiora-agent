@@ -4,16 +4,16 @@ import { join } from "node:path";
 import { loadConfig } from "../config/load.ts";
 import { loadMemory, type MemoryResult } from "../config/memory.ts";
 import { resolveAppPaths } from "../config/paths.ts";
-import { MODEL_ROLES, resolveProfiles, type ModelRole, type ResolvedProfile } from "../config/profiles.ts";
+import { MODEL_ROLES, resolveModelSwitch, resolveProfiles, type ModelRole, type ResolvedProfile } from "../config/profiles.ts";
 import { FALLBACK_CONTEXT_WINDOW, type Config, type PermissionMode, type PermissionRule } from "../config/schema.ts";
 import { buildSystemPrompt } from "../core/context.ts";
 import { buildSubagentTypes, type SubagentType } from "../core/subagent.ts";
 import { TokenEstimator } from "../core/tokens.ts";
-import type { Message } from "../core/types.ts";
+import type { Message, Provider } from "../core/types.ts";
 import { createPermissionEngine, type PermissionEngine } from "../permissions/engine.ts";
 import { parseRuleString } from "../permissions/rules.ts";
+import { cachedProvider } from "../providers/factory.ts";
 import { fetchModelLimits, type ModelLimits } from "../providers/models.ts";
-import { OpenAiCompatProvider } from "../providers/openai-compat.ts";
 import { deriveMessages } from "../session/derive.ts";
 import { openSession, sessionPath, type SessionLog } from "../session/log.ts";
 import { parseRecords, type Rec } from "../session/records.ts";
@@ -33,7 +33,7 @@ export interface RuntimeIo {
 
 export interface ResolvedModel {
   name: string;
-  provider: OpenAiCompatProvider;
+  provider: Provider;
   model: string;
   contextWindow: number;
   temperature?: number;
@@ -42,8 +42,10 @@ export interface ResolvedModel {
 
 export interface Runtime {
   config: Config;
+  baseConfig: Config;
+  providers: Map<string, Provider>;
   mode: PermissionMode;
-  provider: OpenAiCompatProvider;
+  provider: Provider;
   resolvedModels: Record<ModelRole, ResolvedModel>;
   subagentTypes: Map<string, SubagentType>;
   registry: ToolRegistry;
@@ -135,22 +137,18 @@ export async function buildRuntime(io: RuntimeIo, values: Record<string, unknown
     return { ok: false, code: 1 };
   }
 
-  let contextWindow: number;
-  let contextWindowSource: Runtime["contextWindowSource"];
-  let modelLimits: ModelLimits | undefined;
-  if (config.contextWindow === "auto") {
-    modelLimits = await fetchModelLimits({ baseUrl: config.baseUrl, apiKey, model: config.model });
-    if (modelLimits?.contextWindow === undefined) {
-      contextWindow = FALLBACK_CONTEXT_WINDOW;
-      contextWindowSource = "fallback";
-    } else {
-      contextWindow = modelLimits.contextWindow;
-      contextWindowSource = "models";
-    }
-  } else {
-    contextWindow = config.contextWindow;
-    contextWindowSource = "config";
-  }
+  const providers = new Map<string, Provider>();
+  const providerFor = (profile: ResolvedProfile): Provider =>
+    cachedProvider(providers, {
+      provider: profile.provider,
+      baseUrl: profile.baseUrl,
+      apiKey: profile.apiKey,
+    });
+
+  const mainWindow = await windowFor(profileResolution.profiles.main, config.contextWindow);
+  const contextWindow = mainWindow.contextWindow;
+  const contextWindowSource = mainWindow.contextWindowSource;
+  const modelLimits = mainWindow.modelLimits;
 
   const rules: PermissionRule[] = [...config.permissions.rules];
   const allowRules = Array.isArray(values.allow)
@@ -191,40 +189,12 @@ export async function buildRuntime(io: RuntimeIo, values: Record<string, unknown
   const registry = createRegistry(allTools);
   const subagentRegistry = createRegistry(allTools.filter((tool) => tool.name !== "task"));
   const permissions = createPermissionEngine({ mode, rules, cwd: io.cwd, platform: process.platform });
-  const providers = new Map<string, OpenAiCompatProvider>();
-  const providerFor = (profile: ResolvedProfile): OpenAiCompatProvider => {
-    const cacheKey = `${profile.baseUrl}\u0000${profile.apiKey}`;
-    const cached = providers.get(cacheKey);
-    if (cached !== undefined) return cached;
-    const created = new OpenAiCompatProvider({ baseUrl: profile.baseUrl, apiKey: profile.apiKey });
-    providers.set(cacheKey, created);
-    return created;
-  };
-  const resolvedModels = {} as Record<ModelRole, ResolvedModel>;
-  for (const role of MODEL_ROLES) {
-    const profile = profileResolution.profiles[role];
-    let window = profile.contextWindow;
-    if (window === "auto") {
-      if (profile.model === config.model && profile.baseUrl === config.baseUrl) {
-        window = contextWindow;
-      } else {
-        const limits = await fetchModelLimits({
-          baseUrl: profile.baseUrl,
-          apiKey: profile.apiKey,
-          model: profile.model,
-        });
-        window = limits?.contextWindow ?? FALLBACK_CONTEXT_WINDOW;
-      }
-    }
-    resolvedModels[role] = {
-      name: profile.name,
-      provider: providerFor(profile),
-      model: profile.model,
-      contextWindow: window,
-      ...(profile.temperature === undefined ? {} : { temperature: profile.temperature }),
-      ...(profile.maxOutputTokens === undefined ? {} : { maxOutputTokens: profile.maxOutputTokens }),
-    };
-  }
+  const resolvedModels = await buildResolvedModels(
+    config,
+    profileResolution.profiles,
+    providerFor,
+    mainWindow,
+  );
   const provider = resolvedModels.main.provider;
   const memory = loadMemory({
     cwd: io.cwd,
@@ -244,6 +214,8 @@ export async function buildRuntime(io: RuntimeIo, values: Record<string, unknown
     ok: true,
     runtime: {
       config,
+      baseConfig: config,
+      providers,
       mode,
       provider,
       resolvedModels,
@@ -263,6 +235,104 @@ export async function buildRuntime(io: RuntimeIo, values: Record<string, unknown
   };
 }
 
+interface WindowInfo {
+  contextWindow: number;
+  contextWindowSource: Runtime["contextWindowSource"];
+  modelLimits: ModelLimits | undefined;
+}
+
+async function windowFor(profile: ResolvedProfile, configured: Config["contextWindow"]): Promise<WindowInfo> {
+  if (configured !== "auto") {
+    return { contextWindow: configured, contextWindowSource: "config", modelLimits: undefined };
+  }
+  const limits = await fetchModelLimits({
+    provider: profile.provider,
+    baseUrl: profile.baseUrl,
+    apiKey: profile.apiKey,
+    model: profile.model,
+  });
+  if (limits?.contextWindow === undefined) {
+    return { contextWindow: FALLBACK_CONTEXT_WINDOW, contextWindowSource: "fallback", modelLimits: limits };
+  }
+  return { contextWindow: limits.contextWindow, contextWindowSource: "models", modelLimits: limits };
+}
+
+async function buildResolvedModels(
+  config: Config,
+  profiles: Record<ModelRole, ResolvedProfile>,
+  providerFor: (profile: ResolvedProfile) => Provider,
+  mainWindow: WindowInfo,
+): Promise<Record<ModelRole, ResolvedModel>> {
+  const resolved = {} as Record<ModelRole, ResolvedModel>;
+  for (const role of MODEL_ROLES) {
+    const profile = profiles[role];
+    const usesMain =
+      profile.name === "main" ||
+      (profile.model === config.model &&
+        profile.baseUrl === config.baseUrl &&
+        profile.provider === config.provider);
+    let window: number;
+    if (profile.contextWindow === "auto") {
+      window = usesMain ? mainWindow.contextWindow : (await windowFor(profile, "auto")).contextWindow;
+    } else {
+      window = profile.contextWindow;
+    }
+    resolved[role] = {
+      name: profile.name,
+      provider: providerFor(profile),
+      model: profile.model,
+      contextWindow: window,
+      ...(profile.temperature === undefined ? {} : { temperature: profile.temperature }),
+      ...(profile.maxOutputTokens === undefined ? {} : { maxOutputTokens: profile.maxOutputTokens }),
+    };
+  }
+  return resolved;
+}
+
+export type SwitchOutcome =
+  | {
+      ok: true;
+      model: string;
+      provider: string;
+      contextWindow: number;
+      contextWindowSource: Runtime["contextWindowSource"];
+    }
+  | { ok: false; message: string };
+
+export async function switchMainModel(
+  runtime: Runtime,
+  env: NodeJS.ProcessEnv,
+  target: string,
+): Promise<SwitchOutcome> {
+  const switched = resolveModelSwitch(runtime.baseConfig, env, target);
+  if (!switched.ok) return { ok: false, message: switched.error };
+  const { config, profiles } = switched.value;
+  const mainWindow = await windowFor(profiles.main, config.contextWindow);
+  const providerFor = (profile: ResolvedProfile): Provider =>
+    cachedProvider(runtime.providers, {
+      provider: profile.provider,
+      baseUrl: profile.baseUrl,
+      apiKey: profile.apiKey,
+    });
+  runtime.config = config;
+  runtime.resolvedModels = await buildResolvedModels(config, profiles, providerFor, mainWindow);
+  runtime.provider = runtime.resolvedModels.main.provider;
+  runtime.contextWindow = mainWindow.contextWindow;
+  runtime.contextWindowSource = mainWindow.contextWindowSource;
+  runtime.modelLimits = mainWindow.modelLimits;
+  return {
+    ok: true,
+    model: config.model,
+    provider: config.provider,
+    contextWindow: mainWindow.contextWindow,
+    contextWindowSource: mainWindow.contextWindowSource,
+  };
+}
+
+export function providerRecordName(provider: string): string {
+  return provider === "anthropic" ? "anthropic" : "openai-compat";
+}
+
 export interface SessionSetup {
   id: string;
   log: SessionLog;
@@ -278,6 +348,7 @@ export interface SessionOptions {
   directory: string;
   cwd: string;
   model: string;
+  provider?: string;
   version: string;
   resumeId: string | undefined;
   forkId: string | undefined;
@@ -291,7 +362,7 @@ export function prepareSession(options: SessionOptions): SessionSetup {
     id,
     cwd: options.cwd,
     model: options.model,
-    provider: "openai-compat",
+    provider: options.provider ?? "openai-compat",
     harnessVersion: options.version,
     ...(options.spec === undefined
       ? {}

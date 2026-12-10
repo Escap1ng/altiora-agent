@@ -5,6 +5,7 @@ import { chatCommand } from "./chat.ts";
 import { configCommand } from "./config-command.ts";
 import { doctorCommand } from "./doctor.ts";
 import { initCommand } from "./init.ts";
+import { modelsCommand } from "./models.ts";
 import { runCommand } from "./run.ts";
 import { scheduleCommand } from "./schedule.ts";
 import { sessionsCommand } from "./sessions.ts";
@@ -32,6 +33,7 @@ Commands:
   sessions list|show    Inspect saved sessions
   sessions rewind       Restore files and truncate a session log
   schedule ...          Manage scheduled tasks (list/add/remove/enable/disable/run-now/watch)
+  models                List the active model and configured profiles
   config path|get|set   Inspect or change configuration
   doctor                Check node, config, api key, provider, storage
   init                  Write project config and AGENTS.md
@@ -110,6 +112,13 @@ export async function main(argv: string[]): Promise<number> {
         stdout: process.stdout,
         stderr: process.stderr,
         version: pkg.version,
+      });
+    case "models":
+      return modelsCommand(rest, {
+        cwd: process.cwd(),
+        env: process.env,
+        stdout: process.stdout,
+        stderr: process.stderr,
       });
     case "config":
       return configCommand(rest, {

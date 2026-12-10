@@ -61,6 +61,8 @@ export interface LoopOptions {
   hooks?: HookConfig[];
   checkpoints?: CheckpointOptions;
   contextWindow?: number;
+  temperature?: number;
+  maxOutputTokens?: number;
   reserveOutputTokens?: number;
   summarizer?: { provider: Provider; model: string };
   subagentConcurrency?: number;
@@ -164,6 +166,8 @@ export async function runAgent(input: string, options: LoopOptions): Promise<Run
         model: options.model,
         messages: requestMessages,
         ...(declarations.length === 0 ? {} : { tools: declarations }),
+        ...(options.temperature === undefined ? {} : { temperature: options.temperature }),
+        ...(options.maxOutputTokens === undefined ? {} : { maxOutputTokens: options.maxOutputTokens }),
       };
 
       const result = await collectStep(request, {

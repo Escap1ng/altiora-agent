@@ -7,7 +7,13 @@ import { runPlanned } from "../core/orchestrator.ts";
 import { createSubagentRunner } from "../core/subagent.ts";
 import { fingerprintConfig } from "../session/spec.ts";
 import { createStreamJsonRenderer, type ResultSummary } from "./render/stream-json.ts";
-import { buildRuntime, prepareSession, type SessionSetup } from "./runtime.ts";
+import {
+  buildRuntime,
+  prepareSession,
+  providerRecordName,
+  switchMainModel,
+  type SessionSetup,
+} from "./runtime.ts";
 
 export interface RunIo {
   cwd: string;
@@ -83,6 +89,14 @@ export async function runCommand(argv: string[], io: RunIo): Promise<number> {
     values,
   );
   if (!built.ok) return built.code;
+  if (typeof values.model === "string" && built.runtime.config.models[values.model] !== undefined) {
+    const switched = await switchMainModel(built.runtime, io.env, values.model);
+    if (!switched.ok) {
+      io.stderr.write(`${switched.message}\n`);
+      built.runtime.mcp?.close();
+      return 1;
+    }
+  }
   const {
     config,
     mode,
@@ -108,6 +122,7 @@ export async function runCommand(argv: string[], io: RunIo): Promise<number> {
       directory: sessionDir,
       cwd: io.cwd,
       model: config.model,
+      provider: providerRecordName(config.provider),
       version: io.version,
       resumeId: typeof values.resume === "string" ? values.resume : undefined,
       forkId: typeof values.fork === "string" ? values.fork : undefined,
@@ -223,6 +238,12 @@ export async function runCommand(argv: string[], io: RunIo): Promise<number> {
     hooks: config.hooks,
     checkpoints,
     contextWindow: contextWindow,
+    ...(resolvedModels.main.temperature === undefined
+      ? {}
+      : { temperature: resolvedModels.main.temperature }),
+    ...(resolvedModels.main.maxOutputTokens === undefined
+      ? {}
+      : { maxOutputTokens: resolvedModels.main.maxOutputTokens }),
     reserveOutputTokens: config.reserveOutputTokens,
     summarizer: { provider: resolvedModels.compaction.provider, model: resolvedModels.compaction.model },
     subagentConcurrency: config.subagents.maxConcurrency,
@@ -239,11 +260,23 @@ export async function runCommand(argv: string[], io: RunIo): Promise<number> {
               provider: resolvedModels.planner.provider,
               model: resolvedModels.planner.model,
               contextWindow: resolvedModels.planner.contextWindow,
+              ...(resolvedModels.planner.temperature === undefined
+                ? {}
+                : { temperature: resolvedModels.planner.temperature }),
+              ...(resolvedModels.planner.maxOutputTokens === undefined
+                ? {}
+                : { maxOutputTokens: resolvedModels.planner.maxOutputTokens }),
             },
             executorModel: {
               provider: resolvedModels.executor.provider,
               model: resolvedModels.executor.model,
               contextWindow: resolvedModels.executor.contextWindow,
+              ...(resolvedModels.executor.temperature === undefined
+                ? {}
+                : { temperature: resolvedModels.executor.temperature }),
+              ...(resolvedModels.executor.maxOutputTokens === undefined
+                ? {}
+                : { maxOutputTokens: resolvedModels.executor.maxOutputTokens }),
             },
             resume: values.resume !== undefined,
           })

@@ -2,19 +2,25 @@ import { mkdirSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { sessionDirFor } from "../config/paths.ts";
-import { FALLBACK_CONTEXT_WINDOW } from "../config/schema.ts";
+
 import { compactMessages, compactionThreshold } from "../core/compaction.ts";
 import { toHarnessError } from "../core/errors.ts";
 import { runAgent, type LoopOptions, type RunEvent } from "../core/loop.ts";
 import { runPlanned } from "../core/orchestrator.ts";
 import { createSubagentRunner } from "../core/subagent.ts";
 import type { Message } from "../core/types.ts";
-import { fetchModelLimits } from "../providers/models.ts";
+
 import { rewindSession } from "../session/checkpoints.ts";
 import { deriveMessages } from "../session/derive.ts";
 import { computeStats } from "../session/stats.ts";
 import { fingerprintConfig } from "../session/spec.ts";
-import { buildRuntime, prepareSession, type SessionSetup } from "./runtime.ts";
+import {
+  buildRuntime,
+  prepareSession,
+  providerRecordName,
+  switchMainModel,
+  type SessionSetup,
+} from "./runtime.ts";
 
 export interface ChatIo {
   cwd: string;
@@ -51,10 +57,17 @@ export async function chatCommand(argv: string[], io: ChatIo): Promise<number> {
     values,
   );
   if (!built.ok) return built.code;
+  const runtime = built.runtime;
+  if (typeof values.model === "string" && runtime.config.models[values.model] !== undefined) {
+    const switched = await switchMainModel(runtime, io.env, values.model);
+    if (!switched.ok) {
+      io.stderr.write(`${switched.message}\n`);
+      runtime.mcp?.close();
+      return 1;
+    }
+  }
   const {
     config,
-    provider,
-    resolvedModels,
     subagentTypes,
     registry,
     permissions,
@@ -63,7 +76,9 @@ export async function chatCommand(argv: string[], io: ChatIo): Promise<number> {
     estimator,
     contextWindow,
     contextWindowSource,
-  } = built.runtime;
+  } = runtime;
+  let provider = runtime.provider;
+  let resolvedModels = runtime.resolvedModels;
 
   let model = config.model;
   let activeWindow = contextWindow;
@@ -77,6 +92,7 @@ export async function chatCommand(argv: string[], io: ChatIo): Promise<number> {
       directory: sessionDirectory,
       cwd: io.cwd,
       model,
+      provider: providerRecordName(runtime.config.provider),
       version: io.version,
       resumeId,
       forkId: undefined,
@@ -208,31 +224,47 @@ export async function chatCommand(argv: string[], io: ChatIo): Promise<number> {
     }
     if (input === "/model" || input.startsWith("/model ")) {
       const requested = input.slice("/model".length).trim();
-      const routeText = (): string => {
-        const configured = ([
-          ["compaction", "compaction"],
-          ["subagent", "subagentDefault"],
-          ["explore", "explore"],
-          ["planner", "planner"],
-          ["executor", "executor"],
-        ] as const).filter(([, key]) => config.routing[key] !== undefined);
-        if (configured.length === 0) return "";
-        return ` routes: ${configured.map(([role]) => `${role}=${resolvedModels[role].model}`).join(" ")}`;
+      const modelState = (): string => {
+        const routeText = (): string => {
+          const configured = ([
+            ["compaction", "compaction"],
+            ["subagent", "subagentDefault"],
+            ["explore", "explore"],
+            ["planner", "planner"],
+            ["executor", "executor"],
+          ] as const).filter(([, key]) => runtime.config.routing[key] !== undefined);
+          if (configured.length === 0) return "";
+          return ` routes: ${configured.map(([role]) => `${role}=${resolvedModels[role].model}`).join(" ")}`;
+        };
+        return `model ${model} provider=${runtime.config.provider} window=${activeWindow} (${windowSource})${routeText()}`;
       };
       if (requested === "") {
-        io.stdout.write(`model ${model} window=${activeWindow} (${windowSource})${routeText()}\n`);
+        io.stdout.write(`${modelState()}\n`);
+        const targets = Object.keys(runtime.config.models).sort();
+        if (targets.length > 0) {
+          io.stdout.write(
+            `targets: ${targets
+              .map((name) => {
+                const profile = runtime.config.models[name]!;
+                return `${name}=${profile.model}@${profile.provider ?? runtime.config.provider}`;
+              })
+              .join(" ")}\n`,
+          );
+        }
         continue;
       }
-      model = requested;
-      if (config.contextWindow === "auto") {
-        const apiKey = io.env[config.apiKeyEnv];
-        const limits =
-          apiKey === undefined ? undefined : await fetchModelLimits({ baseUrl: config.baseUrl, apiKey, model });
-        activeWindow = limits?.contextWindow ?? FALLBACK_CONTEXT_WINDOW;
-        windowSource = limits?.contextWindow === undefined ? "fallback" : "models";
+      const switched = await switchMainModel(runtime, io.env, requested);
+      if (!switched.ok) {
+        io.stderr.write(`${switched.message}\n`);
+        continue;
       }
-      session.log.append({ t: "notice", level: "info", text: `model switched to ${model}` });
-      io.stdout.write(`model ${model} window=${activeWindow} (${windowSource})${routeText()}\n`);
+      model = switched.model;
+      activeWindow = switched.contextWindow;
+      windowSource = switched.contextWindowSource;
+      provider = runtime.provider;
+      resolvedModels = runtime.resolvedModels;
+      session.log.append({ t: "notice", level: "info", text: `model switched to ${model} (${switched.provider})` });
+      io.stdout.write(`${modelState()}\n`);
       continue;
     }
     if (input === "/new") {
@@ -301,6 +333,12 @@ export async function chatCommand(argv: string[], io: ChatIo): Promise<number> {
         platform: process.platform,
       },
       contextWindow: activeWindow,
+      ...(resolvedModels.main.temperature === undefined
+        ? {}
+        : { temperature: resolvedModels.main.temperature }),
+      ...(resolvedModels.main.maxOutputTokens === undefined
+        ? {}
+        : { maxOutputTokens: resolvedModels.main.maxOutputTokens }),
       reserveOutputTokens: config.reserveOutputTokens,
       summarizer: { provider: resolvedModels.compaction.provider, model: resolvedModels.compaction.model },
       subagentConcurrency: config.subagents.maxConcurrency,
@@ -344,8 +382,24 @@ export async function chatCommand(argv: string[], io: ChatIo): Promise<number> {
                 provider: resolvedModels.planner.provider,
                 model: resolvedModels.planner.model,
                 contextWindow: resolvedModels.planner.contextWindow,
+                ...(resolvedModels.planner.temperature === undefined
+                  ? {}
+                  : { temperature: resolvedModels.planner.temperature }),
+                ...(resolvedModels.planner.maxOutputTokens === undefined
+                  ? {}
+                  : { maxOutputTokens: resolvedModels.planner.maxOutputTokens }),
               },
-              executorModel: { provider, model, contextWindow: activeWindow },
+              executorModel: {
+                provider,
+                model,
+                contextWindow: activeWindow,
+                ...(resolvedModels.main.temperature === undefined
+                  ? {}
+                  : { temperature: resolvedModels.main.temperature }),
+                ...(resolvedModels.main.maxOutputTokens === undefined
+                  ? {}
+                  : { maxOutputTokens: resolvedModels.main.maxOutputTokens }),
+              },
               resume: resumePlan,
             })
           : await runAgent(input, loopOptions);

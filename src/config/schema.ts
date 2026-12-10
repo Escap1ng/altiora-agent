@@ -48,6 +48,7 @@ export interface CompactionConfig {
 
 export interface ModelProfileConfig {
   model: string;
+  provider?: string;
   baseUrl?: string;
   apiKeyEnv?: string;
   contextWindow?: ContextWindow;
@@ -184,10 +185,17 @@ export const DEFAULT_CONFIG: Config = {
   trustedProjects: [],
 };
 
+export const ANTHROPIC_DEFAULT_BASE_URL = "https://api.anthropic.com";
+
 export function resolveConfig(partial: Partial<Config> = {}): Config {
+  const provider = partial.provider ?? DEFAULT_CONFIG.provider;
+  const baseUrl =
+    partial.baseUrl ?? (provider === "anthropic" ? ANTHROPIC_DEFAULT_BASE_URL : DEFAULT_CONFIG.baseUrl);
   return {
     ...DEFAULT_CONFIG,
     ...partial,
+    provider,
+    baseUrl,
     tools: {
       ...DEFAULT_CONFIG.tools,
       ...partial.tools,
@@ -374,6 +382,10 @@ export function validateConfig(input: unknown): string[] {
         const model = profile["model"];
         if (typeof model !== "string" || model === "") {
           problems.push(`models.${name}.model must be a non-empty string`);
+        }
+        const provider = profile["provider"];
+        if (provider !== undefined && (typeof provider !== "string" || provider === "")) {
+          problems.push(`models.${name}.provider must be a non-empty string`);
         }
         const baseUrl = profile["baseUrl"];
         if (baseUrl !== undefined && (typeof baseUrl !== "string" || !/^https?:\/\//.test(baseUrl))) {

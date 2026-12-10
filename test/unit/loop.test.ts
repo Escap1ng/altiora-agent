@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { runAgent } from "../../src/core/loop.ts";
-import type { Provider, ProviderEvent } from "../../src/core/types.ts";
+import type { Provider, ProviderEvent, ProviderRequest } from "../../src/core/types.ts";
 import { createPermissionEngine } from "../../src/permissions/engine.ts";
 import { openSession } from "../../src/session/log.ts";
 import { defaultTools } from "../../src/tools/index.ts";
@@ -196,4 +196,28 @@ test("records an aborted turn in the session log", async () => {
   const turnEnd = log.records().find((record) => record.t === "turn/end");
   assert.ok(turnEnd !== undefined);
   assert.equal(turnEnd.t === "turn/end" ? turnEnd.stopReason : "", "aborted");
+});
+
+test("passes temperature and max output tokens to the provider request", async () => {
+  const cwd = workspace();
+  const requests: ProviderRequest[] = [];
+  const provider: Provider = {
+    id: "capture",
+    async *stream(request: ProviderRequest): AsyncGenerator<ProviderEvent> {
+      requests.push(request);
+      yield { type: "text-delta", text: "ok" };
+      yield { type: "finish", reason: "stop" };
+    },
+  };
+  const base = options(cwd);
+  const result = await runAgent("hi", {
+    ...base,
+    provider,
+    temperature: 0.3,
+    maxOutputTokens: 1234,
+  });
+
+  assert.equal(result.stopReason, "completed");
+  assert.equal(requests[0]?.temperature, 0.3);
+  assert.equal(requests[0]?.maxOutputTokens, 1234);
 });
