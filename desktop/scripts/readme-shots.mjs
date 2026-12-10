@@ -156,7 +156,7 @@ const baseState = {
   permissionMode: "default",
   workMode: "main",
   memoryFile: "C:/Users/me/.altiora/AGENTS.md",
-  version: "0.3.0",
+  version: "0.4.0",
   models: [
     { name: "gemini", model: "gemini-4-neon", provider: "gemini", contextWindow: 1048576, active: true },
     { name: "deepseek", model: "deepseek-v4-pro", provider: "deepseek", contextWindow: 1048576, active: false },
@@ -190,7 +190,7 @@ const tree = {
 
 let demoHistory = false;
 
-ipcMain.handle("app:ping", () => ({ version: "0.3.0" }));
+ipcMain.handle("app:ping", () => ({ version: "0.4.0" }));
 ipcMain.handle("altiora:titlebar-theme", () => ({ ok: true }));
 ipcMain.handle("altiora:state", () => ({ ok: true, state: baseState }));
 ipcMain.handle("altiora:git-status", () => ({

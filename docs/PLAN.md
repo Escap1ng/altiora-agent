@@ -2,7 +2,7 @@
 
 Updated: 2026-11-27 (third revision; second 2026-11-14). This document records the verified project state, the kernel design optimizations, the expanded roadmap (M9-M13) and the desktop frontend redesign. It replaces the roadmap table formerly kept only in the README.
 
-### Implemented in the 2026-12-07 revision (MA-MD, unreleased)
+### Implemented in the 2026-12-07 revision (MA-MD, shipped in 0.4.0)
 
 Kernel: two-layer context recovery (`src/core/masking.ts`, `compaction-gate.ts`) masks old successful read-only tool outputs at 0.6 of the window before falling back to LLM summaries, records `context/mask` in the JSONL log for exact replay, and adds a read-only `grep_history` tool over session and sidecar logs. Summaries rebuild their input from the unmasked log and accept a previous summary.
 
@@ -20,14 +20,14 @@ All checks were run locally on Windows with Node v24.18.1; CI runs the same gate
 
 | Check | Result |
 |---|---|
-| `npm test` (root, unit + e2e) | 253/253 pass |
-| Desktop `npm test` | 5/5 pass |
+| `npm test` (root, unit + e2e) | 363/363 pass |
+| Desktop `npm test` | 29/29 pass |
 | `npm run lint`, `npm run typecheck`, `npm run build` | pass |
 | Desktop typecheck (after `prebuild`) | pass |
-| `altiora-agent` on npm | 0.3.0 |
-| Git tag | `v0.3.0` on the release commit |
+| `altiora-agent` on npm | 0.2.0 (0.4.0 is on GitHub; npm publish pending) |
+| Git tag | `v0.4.0` on the release commit |
 
-M0-M10 are implemented. 0.3.0 adds M10a (doctor, skills) and M10b (harness spec, hooks, input fingerprints), plus kernel hardening: aborts now stop the rest of a tool batch and record `aborted`, and compaction re-arms within a turn when the context regrows. M11 checkpointing is implemented after 0.3.0 and remains unreleased.
+M0-M10 shipped through 0.3.0. 0.4.0 adds M11 checkpointing, the MA-MD optimization pass, M12 provider and model selection, the model setup card and four permission modes; M13 desktop parity is partially shipped.
 
 ## 1. Verified state (2026-08-30, historical)
 
@@ -77,21 +77,21 @@ M9 has a head start: the `mcpServers` config schema, cross-layer merge and valid
 - Doctor and skills (M10a): `altiora doctor` checks node, config and project-config trust, api key, provider `/models`, workspace and session storage with `--output-format json` (`src/cli/doctor.ts`). Markdown skills load from the user config `skills` directory and `.altiora/skills`, project overrides user, frontmatter or filename/first-line names, `@import` expansion under the AGENTS.md containment rules, a 20k cap, a system-prompt catalog and an on-demand read-only `skill` tool (`src/skills/skills.ts`, `src/tools/skill.ts`). E2e asserts the catalog reaches the model context.
 - Verification: 253 root tests, 5 desktop tests, lint/typecheck/build green; doctor smoke run and clean-directory `npx` install smoke for 0.3.0.
 
-### Implemented after 0.3.0 (M11, unreleased; target CLI 0.4.0)
+### Shipped in CLI 0.4.0 (M11 checkpoints)
 
 - Checkpoints use the resources tools already declare. Before a mutating call, every declared path that is absolute and inside the workspace is copied into `<sessionDir>/<id>.checkpoints/<seq>/` with a manifest; absent paths are recorded as `existed: false` so rewind deletes them. Non-path declarations (the `bash` command string) still write a manifest and a `checkpoint` record but carry no files. Storage is capped at 50 checkpoints per session, pruned oldest-first, and never leaves the session directory (`src/session/checkpoints.ts`).
 - `altiora sessions rewind <id> [--to <seq>] [--json]` and chat `/rewind [seq]` restore the manifest, remove files the call created, truncate the log before that call's `tool/call` record, and drop the target and later checkpoints. A resumed session therefore sees the restored files and history.
 - A snapshot failure (for example an unwritable checkpoint directory) fails the call before execution instead of running un-undoable work.
 - Verification: unit tests cover restore, deletion, outside-workspace declarations, prune order, log truncation, missing checkpoints and snapshot failure; a runTool integration test checks the `checkpoint` record and file restore; an e2e run performs write, bash and write again, then three rewinds (bash checkpoint included) and asserts the final log has no tool records. 263 root tests and 5 desktop tests pass with lint, typecheck and build green.
 
-### Implemented in the 2026-12-10 revision (M12, unreleased; target CLI 0.5.0)
+### Shipped in CLI 0.4.0 (M12 providers and model selection)
 
 - Providers: a capability table (`src/providers/capabilities.ts`), a provider factory with per-endpoint caching (`factory.ts`), a native Anthropic Messages adapter (`anthropic.ts`) and a native Gemini GenerateContent adapter (`gemini.ts`) that streams `thought` text as reasoning, preserves `thoughtSignature` on text and function-call parts across turns, and maps `functionResponse` results by call id and name. Streaming text, tool_use/tool_result mapping, `input_json_delta` assembly, usage mapping (input plus cache reads), HTTP and stream-error mapping. The OpenAI-compatible wire format stays the default.
 - Vendor presets (`presets.ts`): `openai`, `anthropic`, `gemini` plus OpenAI-compatible `deepseek`, `qwen`, `kimi`, `zhipu`, `minimax`, `mimo`, `xai`, `opencode`, `opencode-go` and `openrouter`. A preset supplies the default `baseUrl` and `apiKeyEnv` for the top-level provider and for profiles that set it; explicit values win. `altiora models --presets` lists them.
 - Discovery is provider-aware (`models.ts`): OpenAI `/models` for `context_window`/`context_length`, Anthropic `/v1/models` for ids, Gemini `/v1beta/models` for `inputTokenLimit`/`outputTokenLimit` (non-generative entries skipped); windows fall back to config or the fallback constant. Doctor uses the same path. An Anthropic or Gemini config without an explicit `baseUrl` defaults to the vendor host.
 - Selection: `altiora models [--live] [--json]`; `/model <profile|model>` switches between turns, where a configured profile moves provider, `baseUrl`, `apiKeyEnv` and window with it and an unknown name is a raw model on the current endpoint; `run`/`chat` resolve a profile name passed to `--model`. Switches append a `notice` and re-resolve an `auto` window. The desktop adds `models` to state, a model-chip menu and `altiora:set-model`, refusing to switch mid-turn.
 - Per-model `temperature` and `maxOutputTokens` now reach provider requests for the main loop, subagents and the planner/executor handles.
-- Documented vendor ids: Claude Fable 5.2 (`claude-fable-5-2`), Opus/Sonnet/Haiku 5.5 (1M context, 128K output); DeepSeek `deepseek-flash` and `deepseek-v4-pro` (1M context, up to 384K output); Gemini 4 (`gemini-4-argon`, `gemini-4-carbon`), `gemini-3.8-flash` and `gemini-3.1-pro-preview`. IDs rotate; `--live` is the source of truth.
+- Documented vendor ids (December 2026): OpenAI `gpt-6.2-astra`/`gpt-6.2-sol`; Claude Fable 5.2 (`claude-fable-5-2`) and Opus/Sonnet/Haiku 5.5 (1M context, 128K output); DeepSeek `deepseek-flash` and `deepseek-v4-pro` (1M context, up to 384K output); Gemini 4 `gemini-4-neon`/`argon`/`carbon`/`hydrogen`; Qwen `qwen4-max` and `qwen4-35b-a3b`; Kimi `kimi-k3.1-pro`; Zhipu `glm-5.4`; MiniMax `MiniMax-M4`; MiMo `mimo-v2.6-pro`; xAI `grok-4.7`. Each preset carries a few candidates for the desktop model card; `--live` is the source of truth.
 
 ## 2. Roadmap
 
@@ -137,7 +137,7 @@ Scope:
 
 Acceptance criteria: spec round-trips through resume/fork/replay; hook failure modes (timeout, non-zero exit) are tested and logged; fingerprints stable across replay.
 
-### M11 - checkpointing and /rewind (implemented, unreleased; target CLI 0.4.0)
+### M11 - checkpointing and /rewind (shipped in CLI 0.4.0)
 
 Scope:
 
@@ -147,7 +147,7 @@ Scope:
 
 Acceptance criteria: e2e covers write/edit/apply_patch/bash-declared resources, rewind across multiple checkpoints, and crash between snapshot and tool execution.
 
-### M12 - provider breadth and model switching (implemented, unreleased; target CLI 0.5.0)
+### M12 - provider breadth and model switching (shipped in CLI 0.4.0)
 
 Scope:
 
@@ -157,7 +157,7 @@ Scope:
 
 Acceptance criteria: adapter contract tests run against recorded wire fixtures for both providers; switching models mid-session keeps the log replayable; desktop chip reflects the active model without restart.
 
-### M13 - desktop experience parity (desktop 0.3.0)
+### M13 - desktop experience parity (desktop 0.4.0)
 
 Scope:
 
@@ -168,12 +168,12 @@ Scope:
 
 Acceptance criteria: every panel action round-trips through the existing IPC bridge or a newly reviewed channel; no HTTP listener; desktop tests cover rename/pin/delete and workspace switch; screenshots refreshed.
 
-Implemented 2026-12-10 (unreleased): session rename/pin/delete/search and workspace switching were shipped in the 0.3.0 desktop shell; the skills and connections panels now render live runtime data through the `altiora:catalog` IPC (discovered skills with source and path, MCP servers with command, tool count and startup error) instead of milestone placeholders. Remaining: usage view, density setting, keyboard map documentation, desktop tests for rename/pin/delete and workspace switch, refreshed screenshots.
+Shipped in 0.4.0: session rename/pin/delete/search and workspace switching; the skills and connections panels render live runtime data through the `altiora:catalog` IPC (discovered skills with source and path, MCP servers with command, tool count and startup error), and the model setup card writes the config with an encrypted key and reloads the runtime. Remaining: usage view, density setting, keyboard map documentation, desktop tests for rename/pin/delete and workspace switch.
 
 ### Deferred, with triggers
 
 - **Pointer-based compaction**: revisit only when summary-based compaction shows measured context loss in real sessions (track via `/stats` and replay diffs).
-- **Native Anthropic/Gemini adapters**: when the OpenAI-compatible adapter stops being enough for a target provider.
+- **Cloud-specific auth for native adapters**: Vertex AI and Bedrock when their auth schemes become a target.
 - **Installer code signing**: when a certificate budget is approved; until then the SmartScreen warning stays documented.
 - **Browser UI, OS sandboxes, LSP, agent teams**: remain non-goals.
 

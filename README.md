@@ -73,7 +73,7 @@ The log is the only source of truth. Model context is rebuilt from it every turn
 
 ## Status
 
-Current release: **0.3.0** on GitHub (npm still serves 0.2.0). M11 checkpointing, M12 provider and model selection, and the first M13 desktop panels are implemented but unreleased. The repository ships M0–M12 plus a schedules module, a redesigned desktop UI and live skills/connections panels; M13 is in progress (remaining: usage view, density setting, keyboard map documentation, refreshed screenshots).
+Current release: **0.4.0** on GitHub (npm still serves 0.2.0). 0.4.0 ships M11 checkpointing, the M12 provider and model work, the MA-MD optimization pass, the model setup card, four permission modes and the main M13 desktop panels. M13 is still in progress (remaining: usage view, density setting, keyboard map documentation, desktop tests for rename/pin/delete and workspace switch).
 
 Shipped:
 
@@ -83,8 +83,8 @@ Shipped:
 - MCP (M9): a zero-dependency stdio client that discovers external tools, exposes them as `mcp_<server>_<tool>` under the same permission rules, and isolates server failures.
 - Doctor and skills (M10a): `altiora doctor` checks node, config, api key, provider reachability and storage with text or JSON output; Markdown skills load from the user config and `.altiora/skills`, list their name and description in the system prompt, and load bodies on demand through a read-only `skill` tool.
 - Harness spec, hooks and fingerprints (M10b): sessions record the tool set and a canonical config fingerprint, turns carry an input fingerprint, and hooks declared in trusted config run around allowed tool calls with a timeout and write their outcomes to the session log.
-- Checkpointing (M11, unreleased): before a mutating tool runs, the files it declares are copied into the session directory; `sessions rewind` and `/rewind` restore them and truncate the log to that call. Shell side effects are not captured.
-- Providers and model selection (M12, unreleased): native Anthropic Messages and Gemini GenerateContent adapters sit beside the OpenAI-compatible one, mainstream OpenAI-compatible vendors ship as presets (`deepseek`, `qwen`, `kimi`, `zhipu`, `minimax`, `mimo`, `xai`, `opencode`, `opencode-go`, `openrouter`), `altiora models [--live] [--presets]` lists profiles and queries endpoints, `/model` switches between configured profiles or raw model IDs between turns, and the desktop composer chip switches profiles without restarting.
+- Checkpointing (M11, 0.4.0): before a mutating tool runs, the files it declares are copied into the session directory; `sessions rewind` and `/rewind` restore them and truncate the log to that call. Shell side effects are not captured.
+- Providers and model selection (M12, 0.4.0): native Anthropic Messages and Gemini GenerateContent adapters sit beside the OpenAI-compatible one, mainstream OpenAI-compatible vendors ship as presets (`deepseek`, `qwen`, `kimi`, `zhipu`, `minimax`, `mimo`, `xai`, `opencode`, `opencode-go`, `openrouter`), `altiora models [--live] [--presets]` lists profiles and queries endpoints, `/model` switches between configured profiles or raw model IDs between turns, and the desktop composer chip switches profiles without restarting.
 - Desktop parity (M13, in progress): session rename, pin, delete with confirmation and title search; workspace switching; read-only skills and MCP connection panels fed from the running runtime through `altiora:catalog` (server command, tool count and startup errors).
 - Desktop UI refresh: Simplified Chinese by default with English in Settings, a bilingual home screen whose composer sinks on the first send, a docked progress panel (plan, working files, skills), a workspace list with folder open/close animation, session titles derived from the log, and runtime permission-mode switching.
 - The npm package is `altiora-agent` and the command is `altiora`.
@@ -95,7 +95,7 @@ Known limits:
 
 - The installer is unsigned, so SmartScreen warns on first run.
 - Checkpointing only restores files that mutating tools declare inside the workspace; shell side effects of `bash` and changes made by hooks are not undone. Checkpoints are capped at 50 per session, oldest first, and live under the session directory.
-- `altiora-agent@0.3.0` is tagged on GitHub but not yet published to npm; 0.2.0 remains the latest npm package.
+- `altiora-agent@0.4.0` is tagged on GitHub but not yet published to npm; 0.2.0 remains the latest npm package.
 - The MCP client is tools-only: resources, prompts, sampling and HTTP/SSE transports are out of scope.
 - Native adapters cover OpenAI-compatible, Anthropic Messages and Gemini GenerateContent; Vertex AI, Bedrock and other cloud-specific auth schemes are not implemented. The Gemini adapter is text-and-tools only and does not expose thinking budgets or media generation.
 - The desktop app targets Windows today, and there is no browser UI.
@@ -337,12 +337,12 @@ The detailed plan, acceptance criteria and deferred items live in [docs/PLAN.md]
 
 | Milestone | Target | Scope |
 |---|---|---|
-| M12 | CLI 0.5.0 | Native Anthropic adapter, capability matrix, `altiora models`, mid-session model switching |
-| M13 | desktop 0.3.0 | Session rename/pin/delete, workspace history, read-only skills and connections panels, usage view |
+| M12 | CLI 0.4.0 (shipped) | Native Anthropic and Gemini adapters, capability matrix, `altiora models`, mid-session model switching, desktop model setup card |
+| M13 | desktop 0.4.0 (in progress) | Session rename/pin/delete, workspace history, read-only skills and connections panels; usage view and density/keyboard work remain |
 
 The order is deliberate: MCP added the largest pool of external tools, M10 turned the harness itself into versioned data that sessions can be compared against, and M11 adds the safety net for file writes. Pointer-based compaction is deferred until summary-based compaction shows measured context loss.
 
-Delivered: M9 MCP, M10a/M10b doctor, skills, hooks and harness fingerprints, M11 checkpointing (unreleased), M12 provider and model selection (unreleased), M13 session management and read-only catalog panels (unreleased), session search and sort in the sidebar, and the schedules module.
+Delivered: M9 MCP, M10a/M10b doctor, skills, hooks and harness fingerprints, M11 checkpointing, the MA-MD optimization pass, M12 provider and model selection with presets and the model setup card, M13 session management and read-only catalog panels, session search and sort in the sidebar, and the schedules module.
 
 ### Explicit non-goals
 

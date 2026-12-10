@@ -73,7 +73,7 @@ Altiora 让完整的 agent 在真实工作目录中干实事：写代码、跑�
 
 ## 状态
 
-当前发布：**0.3.0** 已在 GitHub 上（npm 仍为 0.2.0）。M11 检查点、M12 模型接入与首批 M13 桌面面板已实现但未发布。仓库已交付 M0–M12，外加定时计划模块、改版后的桌面界面与实时的技能/连接面板；M13 进行中（剩余：用量视图、密度设置、快捷键文档、截图刷新）。
+当前发布：**0.4.0** 已在 GitHub 上（npm 仍为 0.2.0）。0.4.0 交付 M11 检查点、M12 模型接入、MA-MD 优化、模型适配卡、四种权限模式与 M13 的主要桌面面板。M13 仍在进行（剩余：用量视图、密度设置、快捷键文档、重命名/置顶/删除与工作区切换的桌面单测）。
 
 已交付：
 
@@ -83,8 +83,8 @@ Altiora 让完整的 agent 在真实工作目录中干实事：写代码、跑�
 - MCP（M9）：零依赖 stdio 客户端，发现外部工具并以 `mcp_<server>_<tool>` 暴露，走同一套权限规则，服务故障相互隔离。
 - 诊断与技能（M10a）：`altiora doctor` 检查 node、配置、API key、provider 可达性与存储，支持文本或 JSON 输出；Markdown 技能从用户配置目录与 `.altiora/skills` 加载，把名称与描述列入系统提示，正文通过只读的 `skill` 工具按需读取。
 - harness 规格、hooks 与指纹（M10b）：会话记录工具集与配置指纹，每轮记录输入指纹；受信配置中声明的 hooks 在允许的工具调用前后执行，带超时，结果写入会话日志。
-- 检查点（M11，未发布）：变更类工具执行前，把它声明的文件复制进会话目录；`sessions rewind` 与 `/rewind` 还原文件并把日志截断到该调用之前。shell 副作用不在此列。
-- 模型接入与选择（M12，未发布）：原生 Anthropic Messages、Gemini GenerateContent 适配器与 OpenAI 兼容适配器并存，主流 OpenAI 兼容厂商以预设形式提供（`deepseek`、`qwen`、`kimi`、`zhipu`、`minimax`、`mimo`、`xai`、`opencode`、`opencode-go`、`openrouter`），`altiora models [--live] [--presets]` 列出 profile 并查询端点，`/model` 在轮次之间切换已配置 profile 或裸模型名，桌面输入舱的模型标签可免重启切换。
+- 检查点（M11，0.4.0）：变更类工具执行前，把它声明的文件复制进会话目录；`sessions rewind` 与 `/rewind` 还原文件并把日志截断到该调用之前。shell 副作用不在此列。
+- 模型接入与选择（M12，0.4.0）：原生 Anthropic Messages、Gemini GenerateContent 适配器与 OpenAI 兼容适配器并存，主流 OpenAI 兼容厂商以预设形式提供（`deepseek`、`qwen`、`kimi`、`zhipu`、`minimax`、`mimo`、`xai`、`opencode`、`opencode-go`、`openrouter`），`altiora models [--live] [--presets]` 列出 profile 并查询端点，`/model` 在轮次之间切换已配置 profile 或裸模型名，桌面输入舱的模型标签可免重启切换。
 - 桌面补齐（M13，进行中）：会话重命名、置顶、带确认的删除与标题搜索；工作区切换；只读的技能与 MCP 连接面板，数据由运行中的运行时经 `altiora:catalog` 提供（服务器命令、工具数与启动错误）。
 - 桌面界面改版：默认简体中文、英文收在设置中，双语首页且输入舱在首次发送后下沉，常驻进度面板（计划、工作文件、技能），带文件夹开合动画的工作区列表，从日志派生的会话标题，以及运行时权限模式切换。
 - npm 包名为 `altiora-agent`，命令名为 `altiora`。
@@ -95,7 +95,7 @@ Altiora 让完整的 agent 在真实工作目录中干实事：写代码、跑�
 
 - 安装包未签名，首次运行会触发 SmartScreen 提示。
 - 检查点只还原变更类工具在工作区内声明的文件；`bash` 的 shell 副作用与 hooks 造成的改动不会撤销。每个会话最多保留 50 个检查点，超出按最旧优先清理，存放在会话目录下。
-- `altiora-agent@0.3.0` 已在 GitHub 打 tag，但尚未发布到 npm；npm 上最新仍是 0.2.0。
+- `altiora-agent@0.4.0` 已在 GitHub 打 tag，但尚未发布到 npm；npm 上最新仍是 0.2.0。
 - MCP 客户端仅覆盖工具能力：resources、prompts、sampling 与 HTTP/SSE 传输不在范围内。
 - 原生适配器覆盖 OpenAI 兼容、Anthropic Messages 与 Gemini GenerateContent；Vertex AI、Bedrock 等云厂商专属鉴权未实现。Gemini 适配器只处理文本与工具，不暴露思考预算或媒体生成。
 - 桌面应用目前面向 Windows，没有浏览器界面。
@@ -339,12 +339,12 @@ cd desktop && npm run typecheck && npm test
 
 | 里程碑 | 目标版本 | 范围 |
 |---|---|---|
-| M12 | CLI 0.5.0 | 原生 Anthropic 适配器、能力矩阵、`altiora models`、会话中切换模型 |
-| M13 | desktop 0.3.0 | 会话重命名/置顶/删除、工作区历史、只读的技能与连接面板、用量视图 |
+| M12 | CLI 0.4.0（已交付） | 原生 Anthropic 与 Gemini 适配器、能力矩阵、`altiora models`、会话中切换模型、桌面模型适配卡 |
+| M13 | desktop 0.4.0（进行中） | 会话重命名/置顶/删除、工作区历史、只读的技能与连接面板；用量视图与密度/快捷键仍待完成 |
 
 顺序是刻意的：MCP 带来最大的外部工具池，M10 把 harness 自身变成可比对的版本化数据，M11 为文件写入补上安全网。指针式压缩推迟到基于摘要的压缩出现实测上下文丢失之后再做。
 
-已交付：M9 MCP、M10a/M10b 的诊断、技能、hooks 与 harness 指纹、M11 检查点（未发布）、M12 模型接入与选择（未发布）、M13 会话管理与只读目录面板（未发布）、侧栏会话搜索与排序，以及定时计划模块。
+已交付：M9 MCP、M10a/M10b 的诊断、技能、hooks 与 harness 指纹、M11 检查点、MA-MD 优化、M12 模型接入与选择（含预设与模型适配卡）、M13 会话管理与只读目录面板、侧栏会话搜索与排序，以及定时计划模块。
 
 ### 明确的非目标
 
