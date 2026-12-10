@@ -51,7 +51,7 @@ const copy = {
       { role: "tool", toolCallId: "t3", output: "wrote src/providers/gemini.ts", isError: false },
       { role: "tool", toolCallId: "t4", output: "wrote src/providers/presets.ts", isError: false },
       { role: "assistant", content: [{ type: "tool_use", id: "t5", name: "bash", input: { command: "npm test" } }] },
-      { role: "tool", toolCallId: "t5", output: "tests 362\npass 362\nfail 0", isError: false },
+      { role: "tool", toolCallId: "t5", output: "tests 363\npass 363\nfail 0", isError: false },
       {
         role: "assistant",
         content: [{ type: "text", text:
@@ -59,7 +59,7 @@ const copy = {
           "- `provider: \"gemini\"` streams through `v1beta:streamGenerateContent` and keeps `thoughtSignature` on tool calls\n" +
           "- `deepseek`, `qwen`, `kimi`, `zhipu`, `minimax`, `mimo`, `xai`, `opencode`, `opencode-go` and `openrouter` fill the endpoint and key variable\n" +
           "- `altiora models --presets` prints the full table\n\n" +
-          "`npm test` passes 362 tests across the CLI and the desktop shell." }],
+          "`npm test` passes 363 tests across the CLI and the desktop shell." }],
       },
     ],
     previewPath: "src/providers/presets.ts",
@@ -111,7 +111,7 @@ const copy = {
       { role: "tool", toolCallId: "t3", output: "wrote src/providers/gemini.ts", isError: false },
       { role: "tool", toolCallId: "t4", output: "wrote src/providers/presets.ts", isError: false },
       { role: "assistant", content: [{ type: "tool_use", id: "t5", name: "bash", input: { command: "npm test" } }] },
-      { role: "tool", toolCallId: "t5", output: "tests 362\npass 362\nfail 0", isError: false },
+      { role: "tool", toolCallId: "t5", output: "tests 363\npass 363\nfail 0", isError: false },
       {
         role: "assistant",
         content: [{ type: "text", text:
@@ -119,7 +119,7 @@ const copy = {
           "- `provider: \"gemini\"` 走 `v1beta:streamGenerateContent`，工具调用原样回传 `thoughtSignature`\n" +
           "- `deepseek`、`qwen`、`kimi`、`zhipu`、`minimax`、`mimo`、`xai`、`opencode`、`opencode-go`、`openrouter` 自动填入端点与 key 变量\n" +
           "- `altiora models --presets` 打印完整预设表\n\n" +
-          "`npm test` 通过 362 个测试，覆盖 CLI 与桌面壳。" }],
+          "`npm test` 通过 363 个测试，覆盖 CLI 与桌面壳。" }],
       },
     ],
     previewPath: "src/providers/presets.ts",
@@ -140,7 +140,7 @@ const sessions = copy.sessions.map(([id, title, minutes]) => ({
   id,
   path: `${id}.jsonl`,
   cwd: workspacePath,
-  model: "gemini-4-argon",
+  model: "gemini-4-neon",
   title,
   updatedAt: Date.now() - minutes * 60_000,
   records: 12,
@@ -148,7 +148,7 @@ const sessions = copy.sessions.map(([id, title, minutes]) => ({
 
 const baseState = {
   workspace: workspacePath,
-  model: "gemini-4-argon",
+  model: "gemini-4-neon",
   contextWindow: 1048576,
   contextWindowSource: "models",
   sessionId: "s_new",
@@ -158,7 +158,7 @@ const baseState = {
   memoryFile: "C:/Users/me/.altiora/AGENTS.md",
   version: "0.3.0",
   models: [
-    { name: "gemini", model: "gemini-4-argon", provider: "gemini", contextWindow: 1048576, active: true },
+    { name: "gemini", model: "gemini-4-neon", provider: "gemini", contextWindow: 1048576, active: true },
     { name: "deepseek", model: "deepseek-v4-pro", provider: "deepseek", contextWindow: 1048576, active: false },
   ],
 };

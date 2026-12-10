@@ -154,10 +154,10 @@ Current vendor model IDs (December 2026): OpenAI `gpt-6.2-astra`, `gpt-6.2-sol` 
 ```json
 {
   "provider": "gemini",
-  "model": "gemini-4-argon",
+  "model": "gemini-4-neon",
   "models": {
     "ds": { "provider": "deepseek", "model": "deepseek-v4-pro" },
-    "zen": { "provider": "opencode", "model": "gpt-5.5" }
+    "zen": { "provider": "opencode", "model": "gpt-6.2-astra" }
   },
   "routing": { "compaction": "ds" }
 }
