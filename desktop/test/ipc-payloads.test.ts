@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { renamePayload, sessionIdPayload, validateMemoryContent, workspacePathPayload } from "../dist/ipc-payloads.js";
+import {
+  modelTargetPayload,
+  renamePayload,
+  sessionIdPayload,
+  validateMemoryContent,
+  workspacePathPayload,
+} from "../dist/ipc-payloads.js";
 
 test("workspacePathPayload rejects non-strings and blanks", () => {
   assert.equal(workspacePathPayload("D:/x").ok, true);
@@ -31,4 +37,11 @@ test("validateMemoryContent rejects empty, NUL and oversize buffers", () => {
   const ok = validateMemoryContent(Buffer.from("# rules\n"));
   assert.equal(ok.ok, true);
   if (ok.ok) assert.equal(ok.value, "# rules\n");
+});
+test("modelTargetPayload trims and rejects blanks", () => {
+  assert.deepEqual(modelTargetPayload("  small  "), { ok: true, value: "small" });
+  assert.equal(modelTargetPayload("").ok, false);
+  assert.equal(modelTargetPayload("   ").ok, false);
+  assert.equal(modelTargetPayload(7).ok, false);
+  assert.equal(modelTargetPayload("x".repeat(201)).ok, false);
 });

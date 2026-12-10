@@ -5,7 +5,12 @@ import { fileURLToPath } from "node:url";
 import { AgentService } from "./agent.js";
 import { readGitStatus } from "./git.js";
 import { isWorkMode } from "../core-dist/core/modes.js";
-import { renamePayload, sessionIdPayload, workspacePathPayload } from "./ipc-payloads.js";
+import {
+  modelTargetPayload,
+  renamePayload,
+  sessionIdPayload,
+  workspacePathPayload,
+} from "./ipc-payloads.js";
 import { exportMemory, importMemory } from "./memory-store.js";
 import { TerminalHost } from "./terminal.js";
 import { resolveAppPaths, sessionDirFor } from "../core-dist/config/paths.js";
@@ -290,6 +295,13 @@ ipcMain.handle("altiora:set-work-mode", (_event, mode: unknown) => {
   if (!isWorkMode(mode)) return { ok: false, message: `invalid work mode: ${String(mode)}` };
   service.setWorkMode(mode);
   return { ok: true, mode };
+});
+
+ipcMain.handle("altiora:set-model", async (_event, target: unknown) => {
+  if (service === undefined) return { ok: false, message: startupError ?? "starting" };
+  const payload = modelTargetPayload(target);
+  if (!payload.ok) return payload;
+  return service.switchModel(payload.value);
 });
 
 ipcMain.handle("altiora:open-folder", async (_event, target: unknown) => {

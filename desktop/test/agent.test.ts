@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -192,6 +192,64 @@ test("opens a previous session with its history", async () => {
     assert.equal(reopened.ok, true);
     assert.ok(reopened.ok && reopened.history.some((message) => message.role === "user"));
     assert.equal(service.state().sessionId, sessionId);
+  } finally {
+    await server.close();
+  }
+});
+
+test("switches to a configured model profile between turns", async () => {
+  const cwd = await workspace();
+  await mkdir(join(cwd, ".config"), { recursive: true });
+  await writeFile(
+    join(cwd, ".config", "config.json"),
+    JSON.stringify({ models: { small: { model: "small-model" } } }),
+    "utf8",
+  );
+  const server = await startMockServer(() => ({
+    chunks: sseChunks([{ choices: [{ delta: { content: "ok" }, finish_reason: "stop" }] }]),
+  }));
+  try {
+    const service = await AgentService.create({
+      cwd,
+      env: envFor(cwd, server.url),
+      version: "test",
+      send: () => {},
+    });
+    assert.deepEqual(
+      service.state().models.map((choice) => choice.name),
+      ["small"],
+    );
+    assert.equal(service.state().models[0]?.active, false);
+
+    const switched = await service.switchModel("small");
+    assert.equal(switched.ok, true);
+    assert.equal(service.state().model, "small-model");
+    assert.equal(service.state().models[0]?.active, true);
+
+    const sessionId = service.state().sessionId;
+    const log = await readFile(join(service.sessionDirectory(), `${sessionId}.jsonl`), "utf8");
+    assert.match(log, /model switched to small-model/);
+  } finally {
+    await server.close();
+  }
+});
+
+test("refuses to switch models while a turn is running", async () => {
+  const cwd = await workspace();
+  const server = await startMockServer(() => ({
+    chunks: sseChunks([{ choices: [{ delta: { content: "late" }, finish_reason: "stop" }] }]),
+  }));
+  try {
+    const service = await AgentService.create({
+      cwd,
+      env: envFor(cwd, server.url),
+      version: "test",
+      send: () => {},
+    });
+    const running = service.run("hi");
+    const refused = await service.switchModel("other");
+    assert.equal(refused.ok, false);
+    await running;
   } finally {
     await server.close();
   }

@@ -11,7 +11,8 @@ const shellEl = $(".shell");
 const leftEl = $("#left");
 const edgePaneEl = $("#edge-pane");
 const toggleSidebarEl = $("#toggle-sidebar");
-const collapseSidebarEl = $("#collapse-sidebar");
+const toggleThemeEl = $("#toggle-theme");
+const appMenuEl = $("#app-menu");
 const toggleRightEl = $("#toggle-right");
 const rightbarEl = $("#rightbar");
 const toolsbarEl = $("#toolsbar");
@@ -54,6 +55,8 @@ const pickWorkspaceEl = $("#pick-workspace");
 const wsSearchEl = $("#ws-search");
 const wsSearchBoxEl = $("#ws-search-box");
 const wsSearchInputEl = $("#ws-search-input");
+const wsSearchClearEl = $("#ws-search-clear");
+const wsSearchEscEl = $("#ws-search-esc");
 const wsSortEl = $("#ws-sort");
 let sessionFilter = "";
 let sessionSort = "recent";
@@ -66,10 +69,9 @@ const deleteConfirmEl = $("#delete-confirm");
 const deleteBodyEl = $("#delete-body");
 const deleteCancelEl = $("#delete-cancel");
 const deleteConfirmBtnEl = $("#delete-confirm-btn");
-const statusDotEl = $("#status-dot");
-const statusTextEl = $("#status-text");
-const versionEl = $("#version");
+let appVersion = "";
 const modeChipEl = $("#mode-chip");
+const modeChipLabelEl = $("#mode-chip-label");
 const modelChipEl = $("#model-chip");
 const modalEl = $("#modal");
 const modalTitleEl = $("#modal-title");
@@ -104,6 +106,7 @@ const actions = {
 };
 
 let busy = false;
+let modelChoices = [];
 let currentSessionId = "";
 let currentWorkspacePath = "";
 let currentMode = "default";
@@ -171,7 +174,6 @@ function applyI18n() {
   const font = document.documentElement.dataset.font === "serif" ? "serif" : "sans";
   for (const tab of fontSegTabs) tab.classList.toggle("active", tab.dataset.fontChoice === font);
   if (!wsDialogEl.hidden) syncWsDialog();
-  workModeTopLabelEl.textContent = t(`workMode.${currentWorkMode}`);
   renderTools();
   renderAgents();
   renderPlanView();
@@ -209,9 +211,21 @@ function applyFont(font) {
 }
 applyTheme(localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light");
 applyFont(localStorage.getItem(FONT_KEY) === "sans" ? "sans" : "serif");
+toggleThemeEl.addEventListener("click", () => {
+  applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+});
+appMenuEl.addEventListener("click", () => {
+  openMenu(appMenuEl, [
+    { label: t("info.skills.title"), onSelect: () => showInfo(t("info.skills.title"), [t("info.skills.1"), t("info.skills.2")]) },
+    { label: t("info.connections.title"), onSelect: () => showInfo(t("info.connections.title"), [t("info.connections.1"), t("info.connections.2")]) },
+    { gap: true },
+    { label: t("settings.title"), onSelect: () => actions.openSettings() },
+    { gap: true },
+    { label: t("app.about"), onSelect: () => showInfo(t("app.about"), [t("app.about.name"), t("app.about.version", { version: appVersion === "" ? "-" : appVersion }), t("app.about.desc")]) },
+  ]);
+});
 
 /* ---------- settings ---------- */
-$("#open-settings").addEventListener("click", () => actions.openSettings());
 settingsCloseEl.addEventListener("click", () => { settingsEl.hidden = true; });
 settingsEl.addEventListener("click", (e) => { if (e.target === settingsEl) settingsEl.hidden = true; });
 for (const tab of langTabs) tab.addEventListener("click", () => setLang(tab.dataset.lang));
@@ -233,9 +247,14 @@ let peekTimer = 0;
 function setSidebar(open) {
   if (open) setRightPanel(false);
   shellEl.classList.toggle("sidebar-collapsed", !open);
-  toggleSidebarEl.hidden = open;
+  const key = open ? "pane.hide" : "pane.show";
+  toggleSidebarEl.dataset.i18nTitle = key;
+  toggleSidebarEl.dataset.i18nAria = key;
+  toggleSidebarEl.title = t(key);
+  toggleSidebarEl.setAttribute("aria-label", toggleSidebarEl.title);
   toggleSidebarEl.setAttribute("aria-expanded", String(open));
   localStorage.setItem(SIDEBAR_KEY, open ? "open" : "collapsed");
+  if (!open) setSearchOpen(false);
   if (open) clearPeek();
 }
 function setRightPanel(open) {
@@ -537,8 +556,7 @@ api.onFullscreen((on) => {
   if (!on) clearPeek();
 });
 
-toggleSidebarEl.addEventListener("click", () => setSidebar(true));
-collapseSidebarEl.addEventListener("click", (e) => { e.stopPropagation(); setSidebar(false); });
+toggleSidebarEl.addEventListener("click", () => setSidebar(shellEl.classList.contains("sidebar-collapsed")));
 toggleRightEl.addEventListener("click", () => setRightPanel(!shellEl.classList.contains("right-open")));
 
 let folderAnimTimer = 0;
@@ -556,14 +574,49 @@ function bindSectionToggle(btn, section, project) {
   });
 }
 bindSectionToggle(workspacesToggleEl, workspacesSectionEl, workspacesProjectEl);
+function syncSearchControls() {
+  const has = wsSearchInputEl.value !== "";
+  wsSearchClearEl.hidden = !has;
+  wsSearchEscEl.hidden = has;
+}
+function setSearchOpen(open) {
+  wsSearchBoxEl.hidden = !open;
+  wsSearchEl.classList.toggle("active", open);
+  if (open) {
+    syncSearchControls();
+    wsSearchInputEl.focus();
+    wsSearchInputEl.select();
+    return;
+  }
+  sessionFilter = "";
+  wsSearchInputEl.value = "";
+  syncSearchControls();
+  void refreshSessions();
+}
 wsSearchEl.addEventListener("click", () => {
-  if (shellEl.classList.contains("sidebar-collapsed")) setSidebar(true);
-  wsSearchBoxEl.hidden = !wsSearchBoxEl.hidden;
-  if (!wsSearchBoxEl.hidden) wsSearchInputEl.focus();
-  else { sessionFilter = ""; wsSearchInputEl.value = ""; void refreshSessions(); }
+  if (shellEl.classList.contains("sidebar-collapsed")) {
+    setSidebar(true);
+    setSearchOpen(true);
+    return;
+  }
+  setSearchOpen(wsSearchBoxEl.hidden);
 });
 wsSearchInputEl.addEventListener("input", () => {
   sessionFilter = wsSearchInputEl.value.trim();
+  syncSearchControls();
+  void refreshSessions();
+});
+wsSearchInputEl.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  e.preventDefault();
+  e.stopPropagation();
+  setSearchOpen(false);
+});
+wsSearchClearEl.addEventListener("click", () => {
+  wsSearchInputEl.value = "";
+  sessionFilter = "";
+  syncSearchControls();
+  wsSearchInputEl.focus();
   void refreshSessions();
 });
 wsSortEl.addEventListener("click", (e) => {
@@ -1199,8 +1252,6 @@ function showInfo(title, lines) {
   for (const l of lines) { const p = document.createElement("p"); p.textContent = l; infoBodyEl.append(p); }
   infoEl.hidden = false; infoCloseEl.focus();
 }
-$("#nav-skills").addEventListener("click", () => showInfo(t("info.skills.title"), [t("info.skills.1"), t("info.skills.2")]));
-$("#nav-connections").addEventListener("click", () => showInfo(t("info.connections.title"), [t("info.connections.1"), t("info.connections.2")]));
 infoCloseEl.addEventListener("click", () => { infoEl.hidden = true; });
 infoEl.addEventListener("click", (e) => { if (e.target === infoEl) infoEl.hidden = true; });
 
@@ -1622,34 +1673,55 @@ async function openSession(id) {
 /* ---------- mode ---------- */
 function applyModeUI(mode) {
   currentMode = mode;
-  modeChipEl.textContent = t(`mode.${mode}`);
-  modeChipEl.className = `chip mode-${mode}`;
+  modeChipLabelEl.textContent = t(`mode.${mode}`);
+  modeChipEl.classList.remove("mode-default", "mode-plan", "mode-unattended");
+  modeChipEl.classList.add(`mode-${mode}`);
 }
 async function setMode(mode) {
   const r = await api.setMode(mode);
   if (r.ok) applyModeUI(mode);
   else addNotice(r.message, "error");
 }
+const MODE_ITEMS = [
+  {
+    mode: "default",
+    icon: "M8 2.2l4.8 1.9v4.1c0 2.8-2 4.8-4.8 5.6-2.8-.8-4.8-2.8-4.8-5.6V4.1z M6 8.1l1.3 1.3 2.8-2.9",
+  },
+  {
+    mode: "plan",
+    icon: "M4 2.6h5.2L12.4 5.8v7.6H4z M9.2 2.6v3.2h3.2 M6 8.2h4.2 M6 10.6h3",
+  },
+  {
+    mode: "unattended",
+    icon: "M9 2L4.4 8.6h3.4L6.9 14l4.7-6.8H8.1z",
+  },
+];
 modeChipEl.addEventListener("click", () => {
-  const order = ["default", "plan", "unattended"];
-  void setMode(order[(order.indexOf(currentMode) + 1) % order.length]);
+  openMenu(modeChipEl, MODE_ITEMS.map(({ mode, icon }) => ({
+    label: t(`mode.${mode}`),
+    desc: t(`mode.${mode}.desc`),
+    icon,
+    danger: mode === "unattended",
+    radio: true,
+    checked: currentMode === mode,
+    onSelect: () => void setMode(mode),
+  })), { wide: true });
 });
 
 /* ---------- work mode ---------- */
 const WORK_MODES = ["main", "research", "modeling"];
 const WORK_MODE_KEY = "altiora.workMode";
 let currentWorkMode = "main";
-const workModePickerEl = $("#work-mode-picker");
-const workModeTopEl = $("#work-mode-top");
-const workModeLabelEl = $("#work-mode-label");
-const workModeTopLabelEl = $("#work-mode-top-label");
+const workModeButtons = [...document.querySelectorAll("#work-mode-seg [data-work-mode]")];
 const envWorkModeEl = $("#env-workmode");
 function applyWorkModeUI(mode) {
   currentWorkMode = mode;
   const label = t(`workMode.${mode}`);
-  workModeLabelEl.dataset.i18n = `workMode.${mode}`;
-  workModeLabelEl.textContent = label;
-  workModeTopLabelEl.textContent = label;
+  for (const b of workModeButtons) {
+    const on = b.dataset.workMode === mode;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-pressed", String(on));
+  }
   envWorkModeEl.textContent = label;
 }
 async function setWorkMode(mode) {
@@ -1658,21 +1730,9 @@ async function setWorkMode(mode) {
   localStorage.setItem(WORK_MODE_KEY, mode);
   applyWorkModeUI(mode);
 }
-function openModeMenu(trigger) {
-  openMenu(
-    trigger,
-    WORK_MODES.map((m) => ({
-      label: t(`workMode.${m}`),
-      desc: t(`workMode.${m}.desc`),
-      radio: true,
-      checked: m === currentWorkMode,
-      onSelect: () => void setWorkMode(m),
-    })),
-    { wide: true },
-  );
+for (const b of workModeButtons) {
+  b.addEventListener("click", () => void setWorkMode(b.dataset.workMode));
 }
-workModePickerEl.addEventListener("click", () => openModeMenu(workModePickerEl));
-workModeTopEl.addEventListener("click", () => openModeMenu(workModeTopEl));
 
 /* ---------- state ---------- */
 let gitRefreshTimer = 0;
@@ -1730,13 +1790,10 @@ async function refreshGit() {
 function setBusy(v) {
   busy = v;
   sendEl.hidden = v; abortEl.hidden = !v; promptEl.disabled = v;
-  statusTextEl.textContent = v ? t("status.running") : statusTextEl.dataset.idle ?? t("status.starting");
 }
 async function refreshState() {
   const r = await api.state();
   if (!r.ok) {
-    statusDotEl.classList.add("offline");
-    statusTextEl.textContent = r.message; statusTextEl.dataset.idle = r.message;
     setBusy(false); promptEl.disabled = true; sendEl.disabled = true;
     if (r.message !== "starting") addNotice(r.message, "error");
     return;
@@ -1745,13 +1802,10 @@ async function refreshState() {
   currentSessionId = s.sessionId;
   currentWorkspacePath = s.workspace;
   memoryFilePath = s.memoryFile ?? "";
-  statusDotEl.classList.add("online"); statusDotEl.classList.remove("offline");
-  const idle = t("status.ctx", { model: s.model, k: Math.round(s.contextWindow / 1000) });
-  statusTextEl.textContent = busy ? t("status.running") : idle;
-  statusTextEl.dataset.idle = idle;
   upsertWorkspace(s.workspace);
   sessionTitleEl.textContent = t("session.fallback", { id: shortId(s.sessionId) });
-  versionEl.textContent = `v${s.version}`;
+  appVersion = s.version;
+  modelChoices = Array.isArray(s.models) ? s.models : [];
   modelChipEl.textContent = s.model;
   modelChipEl.title = t("model.title", { n: s.contextWindow.toLocaleString(), source: s.contextWindowSource });
   envModelEl.textContent = s.model;
@@ -1778,7 +1832,6 @@ async function refreshState() {
 }
 api.onReady((p) => {
   if (p !== null && typeof p === "object" && "error" in p) {
-    statusDotEl.classList.add("offline"); statusTextEl.textContent = p.error;
     addNotice(p.error, "error"); promptEl.disabled = true; sendEl.disabled = true; return;
   }
   void refreshState();
@@ -1962,10 +2015,39 @@ wsCreateEl.addEventListener("click", async () => {
 });
 
 pickWorkspaceEl.addEventListener("click", (e) => { e.stopPropagation(); void pickWorkspace(); });
-modelChipEl.addEventListener("click", () => showInfo(t("info.model.title"), [
-  t("info.model.1", { model: modelChipEl.textContent }),
-  t("info.model.2"),
-]));
+async function switchModel(target) {
+  const r = await api.setModel(target);
+  if (r.ok !== true) {
+    addNotice(r.message ?? t("model.switchFailed"), "error");
+    return;
+  }
+  await refreshState();
+}
+
+modelChipEl.addEventListener("click", () => {
+  if (modelChoices.length === 0) {
+    showInfo(t("info.model.title"), [
+      t("info.model.1", { model: modelChipEl.textContent }),
+      t("info.model.3"),
+    ]);
+    return;
+  }
+  if (busy) {
+    addNotice(t("model.switchBusy"), "warn");
+    return;
+  }
+  openMenu(
+    modelChipEl,
+    modelChoices.map((choice) => ({
+      label: choice.name === "main" ? choice.model : choice.name,
+      desc: `${choice.model} · ${choice.provider} · ${choice.contextWindow === "auto" ? "auto" : choice.contextWindow.toLocaleString()}`,
+      radio: true,
+      checked: choice.active === true,
+      onSelect: () => void switchModel(choice.name),
+    })),
+    { wide: true },
+  );
+});
 
 promptEl.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); composerEl.requestSubmit(); }

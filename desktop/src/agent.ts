@@ -1,7 +1,14 @@
 import { mkdirSync } from "node:fs";
 import { Writable } from "node:stream";
 import { sessionDirFor, resolveAppPaths } from "../core-dist/config/paths.js";
-import { buildRuntime, prepareSession, type Runtime, type SessionSetup } from "../core-dist/cli/runtime.js";
+import {
+  buildRuntime,
+  prepareSession,
+  providerRecordName,
+  switchMainModel,
+  type Runtime,
+  type SessionSetup,
+} from "../core-dist/cli/runtime.js";
 import { toHarnessError } from "../core-dist/core/errors.js";
 import { runAgent, type LoopOptions, type RunEvent, type StopReason } from "../core-dist/core/loop.js";
 import { isWorkMode, withWorkMode, type WorkMode } from "../core-dist/core/modes.js";
@@ -11,6 +18,14 @@ import type { Message, Usage } from "../core-dist/core/types.js";
 import { deriveMessages } from "../core-dist/session/derive.js";
 import { fingerprintConfig } from "../core-dist/session/spec.js";
 import { listSessions, type SessionSummary } from "../core-dist/session/store.js";
+
+export interface ModelChoice {
+  name: string;
+  model: string;
+  provider: string;
+  contextWindow: number | "auto";
+  active: boolean;
+}
 
 export interface ReadyState {
   workspace: string;
@@ -22,6 +37,7 @@ export interface ReadyState {
   workMode: WorkMode;
   memoryFile: string;
   version: string;
+  models: ModelChoice[];
 }
 
 export interface ConfirmRequest {
@@ -86,6 +102,7 @@ export class AgentService {
       directory,
       cwd: options.cwd,
       model: built.runtime.config.model,
+      provider: providerRecordName(built.runtime.config.provider),
       version: options.version,
       resumeId: undefined,
       forkId: undefined,
@@ -112,7 +129,37 @@ export class AgentService {
       workMode: this.workMode,
       memoryFile: resolveAppPaths(this.options.env).memoryFile,
       version: this.options.version,
+      models: this.modelChoices(),
     };
+  }
+
+  private modelChoices(): ModelChoice[] {
+    return Object.keys(this.runtime.config.models)
+      .sort()
+      .map((name) => {
+        const profile = this.runtime.config.models[name]!;
+        const provider = profile.provider ?? this.runtime.config.provider;
+        return {
+          name,
+          model: profile.model,
+          provider,
+          contextWindow: profile.contextWindow ?? "auto",
+          active:
+            this.runtime.config.model === profile.model && this.runtime.config.provider === provider,
+        };
+      });
+  }
+
+  async switchModel(target: string): Promise<{ ok: true; state: ReadyState } | { ok: false; message: string }> {
+    if (this.running !== undefined) return { ok: false, message: "stop the current turn first" };
+    const switched = await switchMainModel(this.runtime, this.options.env, target);
+    if (!switched.ok) return switched;
+    this.session.log.append({
+      t: "notice",
+      level: "info",
+      text: `model switched to ${switched.model} (${switched.provider})`,
+    });
+    return { ok: true, state: this.state() };
   }
 
   setWorkMode(mode: WorkMode): void {
@@ -160,6 +207,7 @@ export class AgentService {
         directory: AgentService.directoryFor(this.options),
         cwd: this.options.cwd,
         model: this.runtime.config.model,
+        provider: providerRecordName(this.runtime.config.provider),
         version: this.options.version,
         resumeId: id,
         forkId: undefined,
@@ -249,6 +297,12 @@ export class AgentService {
           platform: process.platform,
         },
         contextWindow,
+        ...(resolvedModels.main.temperature === undefined
+          ? {}
+          : { temperature: resolvedModels.main.temperature }),
+        ...(resolvedModels.main.maxOutputTokens === undefined
+          ? {}
+          : { maxOutputTokens: resolvedModels.main.maxOutputTokens }),
         reserveOutputTokens: config.reserveOutputTokens,
         subagentConcurrency: config.subagents.maxConcurrency,
         confirm: (request) => this.askConfirm(request),
@@ -290,8 +344,24 @@ export class AgentService {
                 provider: resolvedModels.planner.provider,
                 model: resolvedModels.planner.model,
                 contextWindow: resolvedModels.planner.contextWindow,
+                ...(resolvedModels.planner.temperature === undefined
+                  ? {}
+                  : { temperature: resolvedModels.planner.temperature }),
+                ...(resolvedModels.planner.maxOutputTokens === undefined
+                  ? {}
+                  : { maxOutputTokens: resolvedModels.planner.maxOutputTokens }),
               },
-              executorModel: { provider, model: config.model, contextWindow },
+              executorModel: {
+                provider,
+                model: config.model,
+                contextWindow,
+                ...(resolvedModels.main.temperature === undefined
+                  ? {}
+                  : { temperature: resolvedModels.main.temperature }),
+                ...(resolvedModels.main.maxOutputTokens === undefined
+                  ? {}
+                  : { maxOutputTokens: resolvedModels.main.maxOutputTokens }),
+              },
               resume: this.resumePlan,
             })
           : await runAgent(prompt, loopOptions);

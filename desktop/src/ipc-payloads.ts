@@ -27,6 +27,13 @@ export function renamePayload(value: unknown): PayloadResult<{ id: string; title
   return { ok: true, value: { id: id.value, title: record["title"] } };
 }
 
+export function modelTargetPayload(value: unknown): PayloadResult<string> {
+  if (typeof value !== "string") return { ok: false, message: "invalid model target" };
+  const target = value.trim();
+  if (target === "" || target.length > 200) return { ok: false, message: "invalid model target" };
+  return { ok: true, value: target };
+}
+
 const MEMORY_MAX_BYTES = 256 * 1024;
 
 export function validateMemoryContent(buffer: Buffer): PayloadResult<string> {

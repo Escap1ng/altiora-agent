@@ -17,7 +17,21 @@ const baseState = {
   workMode: "main",
   memoryFile: "C:/smoke/AGENTS.md",
   version: "0.0.0",
+  models: [
+    { name: "main", model: "smoke-model", provider: "openai", contextWindow: 128000, active: true },
+    { name: "small", model: "small-model", provider: "anthropic", contextWindow: "auto", active: false },
+  ],
 };
+
+const modelCalls = [];
+ipcMain.handle("altiora:set-model", (_event, target) => {
+  modelCalls.push(target);
+  const choice = baseState.models.find((entry) => entry.name === target);
+  if (choice === undefined) return { ok: false, message: "unknown model profile" };
+  baseState.model = choice.model;
+  baseState.models = baseState.models.map((entry) => ({ ...entry, active: entry.name === target }));
+  return { ok: true, state: baseState };
+});
 
 ipcMain.handle("app:ping", () => ({ version: "0.0.0" }));
 ipcMain.handle("altiora:titlebar-theme", () => ({ ok: true }));
@@ -125,6 +139,12 @@ ipcMain.handle("altiora:open-folder-at", (_event, path) => {
   return { ok: true };
 });
 const workModeCalls = [];
+const setModeCalls = [];
+ipcMain.handle("altiora:set-mode", (_event, mode) => {
+  setModeCalls.push(mode);
+  baseState.permissionMode = mode;
+  return { ok: true };
+});
 ipcMain.handle("altiora:set-work-mode", (_event, mode) => {
   workModeCalls.push(mode);
   return { ok: true, mode };
@@ -164,13 +184,13 @@ const PROBE = `(async () => {
   const mainStyle = getComputedStyle($(".main"));
   const cardStyle = getComputedStyle($(".workarea"));
   const composerBg = getComputedStyle($(".composer-card")).backgroundColor;
-  const statusBg = getComputedStyle($(".status")).backgroundColor;
   const shape = {
     railGone: $("#rail") === null,
     pane: !!$("#sidebar"),
     statusbarGone: $("#statusbar") === null,
-    statusInTopbar: !!$(".topbar #status-text"),
-    settingsInSidebarBottom: !!$("#sidebar #open-settings"),
+    appMenuInDragStrip: !!$(".drag-strip #app-menu"),
+    sidebarBottomButtons: document.querySelectorAll("#sidebar .side-bottom button").length,
+    topActions: [...document.querySelectorAll(".drag-strip .drag-action")].map((b) => b.id),
     newTaskInSidebar: !!$("#sidebar #new-session"),
     wsSection: !!$("#workspaces-section"),
     monitor: !!$("#rightbar"),
@@ -188,7 +208,6 @@ const PROBE = `(async () => {
     cardRadius: cardStyle.borderRadius,
     cardBg: cardStyle.backgroundColor,
     composerBg,
-    statusBg,
     frameBg: getComputedStyle($(".app-body")).backgroundColor,
     topbarIds: [...document.querySelectorAll(".topbar-right .icon-button")].map((b) => b.id),
     topbarInCard: $(".workarea > .topbar") !== null,
@@ -223,8 +242,11 @@ const PROBE = `(async () => {
   document.dispatchEvent(new KeyboardEvent("keydown", { key: "b", ctrlKey: true, bubbles: true }));
   await sleep(60);
   const paneCollapsed = $(".shell").classList.contains("sidebar-collapsed");
+  const collapsedToggleVisible = !$("#toggle-sidebar").hidden;
+  const collapsedToggleInStrip = $("#toggle-sidebar").parentElement.classList.contains("drag-strip");
   document.dispatchEvent(new KeyboardEvent("keydown", { key: "b", ctrlKey: true, bubbles: true }));
   await sleep(60);
+  const openToggleVisible = !$("#toggle-sidebar").hidden;
   const paneOpenClosesMonitor = !$(".shell").classList.contains("right-open");
   document.dispatchEvent(new KeyboardEvent("keydown", { key: ",", ctrlKey: true, bubbles: true }));
   await sleep(40);
@@ -240,18 +262,81 @@ const PROBE = `(async () => {
   document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   await sleep(40);
   const settingsEscClosed = $("#settings").hidden;
-  const modePicker = $("#work-mode-picker");
-  const workModeChip = modePicker !== null && modePicker.closest(".sidebar") !== null;
-  const topModeHidden = getComputedStyle($("#work-mode-top")).display === "none";
-  modePicker.click();
+  const themeBefore = document.documentElement.dataset.theme;
+  $("#toggle-theme").click();
   await sleep(40);
-  const modeItems = [...document.querySelectorAll("#ctx-menu .ctx-menu-item")];
-  const workModeMenuThree = modeItems.length === 3;
-  const modeMenuRadio = modeItems.every((b) => b.getAttribute("role") === "menuitemradio");
-  const modeMenuDesc = modeItems.every((b) => b.querySelector(".ctx-menu-desc") !== null);
-  modeItems[1].click();
+  const themeToggled = document.documentElement.dataset.theme !== themeBefore;
+  $("#toggle-theme").click();
+  await sleep(40);
+  const themeRestored = document.documentElement.dataset.theme === themeBefore;
+  $("#app-menu").click();
+  await sleep(40);
+  const appMenuOpen = !$("#ctx-menu").hidden;
+  const appMenuLabels = [...document.querySelectorAll("#ctx-menu .ctx-menu-item")].map((b) => b.textContent.trim());
+  const appMenuItems = appMenuLabels.length;
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await sleep(40);
+  const appMenuClosed = $("#ctx-menu").hidden;
+  $("#app-menu").click();
+  await sleep(40);
+  [...document.querySelectorAll("#ctx-menu .ctx-menu-item")].at(-1).click();
+  await sleep(50);
+  const aboutOpen = !$("#info").hidden;
+  const aboutHasVersion = $("#info-body").textContent.includes("0.0.0");
+  $("#info-close").click();
+  await sleep(40);
+  const aboutClosed = $("#info").hidden;
+  const workModeSeg = $("#work-mode-seg");
+  const workModeChip = workModeSeg !== null && workModeSeg.closest(".sidebar") !== null;
+  const workModeButtons = [...document.querySelectorAll("#work-mode-seg [data-work-mode]")];
+  const workModeSegThree = workModeButtons.length === 3;
+  const workModeSegOneActive = workModeButtons.filter((b) => b.classList.contains("active")).length === 1;
+  workModeButtons.find((b) => b.dataset.workMode === "research").click();
   await sleep(60);
-  const workModeSwitched = $("#work-mode-label").textContent === "科研";
+  const workModeSwitched = workModeButtons.find((b) => b.dataset.workMode === "research").classList.contains("active");
+  const modeChipLabel = $("#mode-chip-label").textContent.trim();
+  $("#mode-chip").click();
+  await sleep(40);
+  const permMenuOpen = !$("#ctx-menu").hidden;
+  const permItems = [...document.querySelectorAll("#ctx-menu .ctx-menu-item")];
+  const permMenuLabels = permItems.map((b) => b.querySelector(".ctx-menu-label").textContent.trim());
+  const permMenuDescs = permItems.map((b) => b.querySelector(".ctx-menu-desc").textContent.trim());
+  const permMenuChecked = permItems.filter((b) => b.classList.contains("checked")).length;
+  const permMenuIcons = permItems.every((b) => b.querySelector(".ctx-menu-ico svg") !== null);
+  const permMenuRole = permItems.every((b) => b.getAttribute("role") === "menuitemradio");
+  permItems[1].click();
+  await sleep(60);
+  const modeSwitchedPlan = $("#mode-chip").classList.contains("mode-plan");
+  $("#mode-chip").click();
+  await sleep(40);
+  document.querySelectorAll("#ctx-menu .ctx-menu-item")[0].click();
+  await sleep(60);
+  const modeRestored = $("#mode-chip").classList.contains("mode-default");
+  $("#model-chip").click();
+  await sleep(40);
+  const modelMenuOpen = !$("#ctx-menu").hidden;
+  const modelItems = [...document.querySelectorAll("#ctx-menu .ctx-menu-item")];
+  const modelMenuItems = modelItems.length;
+  const modelMenuLabels = modelItems.map((b) => b.querySelector(".ctx-menu-label").textContent.trim());
+  modelItems[1]?.click();
+  await sleep(150);
+  const modelSwitched = $("#model-chip").textContent.trim() === "small-model";
+  $("#ws-search").click();
+  await sleep(60);
+  const searchOpen = !$("#ws-search-box").hidden;
+  const searchActive = $("#ws-search").classList.contains("active");
+  const searchFocused = document.activeElement === $("#ws-search-input");
+  const searchEscShown = !$("#ws-search-esc").hidden;
+  $("#ws-search-input").value = "alpha";
+  $("#ws-search-input").dispatchEvent(new Event("input", { bubbles: true }));
+  await sleep(40);
+  const searchClearShown = !$("#ws-search-clear").hidden && $("#ws-search-esc").hidden;
+  $("#ws-search-clear").click();
+  await sleep(40);
+  const searchCleared = $("#ws-search-input").value === "" && $("#ws-search-clear").hidden;
+  $("#ws-search-input").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await sleep(40);
+  const searchClosed = $("#ws-search-box").hidden && !$("#ws-search").classList.contains("active");
   $("#font-seg [data-font-choice='sans']").click();
   await sleep(30);
   const fontSans = bodyFont();
@@ -342,6 +427,8 @@ const PROBE = `(async () => {
   const automationTopRow = $("#sidebar .side-top #nav-schedules") !== null;
   const automationBottomRow = $("#sidebar .side-bottom #nav-schedules") !== null;
   const sidebarRowCount = document.querySelectorAll("#sidebar .side-top .new-task-btn, #sidebar .side-top .side-nav-row").length;
+  const searchInStrip = $("#ws-search").parentElement.classList.contains("drag-strip");
+  const searchAfterToggle = $("#toggle-sidebar").nextElementSibling === $("#ws-search");
   $("#nav-schedules").click();
   await sleep(100);
   const schedulesOpen = !$("#schedules").hidden;
@@ -425,19 +512,49 @@ const PROBE = `(async () => {
     resizerW,
     paneSavedW,
     paneCollapsed,
+    collapsedToggleVisible,
+    collapsedToggleInStrip,
+    openToggleVisible,
     paneOpenClosesMonitor,
     settingsOpen,
     settingsEscClosed,
+    themeToggled,
+    themeRestored,
+    appMenuOpen,
+    appMenuItems,
+    appMenuLabels,
+    appMenuClosed,
+    aboutOpen,
+    aboutHasVersion,
+    aboutClosed,
     memoryButtons,
     memoryHintPath,
     memoryExportHint,
     memoryImportHint,
     workModeChip,
-    workModeMenuThree,
+    workModeSegThree,
+    workModeSegOneActive,
     workModeSwitched,
-    topModeHidden,
-    modeMenuRadio,
-    modeMenuDesc,
+    modeChipLabel,
+    permMenuOpen,
+    permMenuLabels,
+    permMenuDescs,
+    permMenuChecked,
+    permMenuIcons,
+    permMenuRole,
+    modeSwitchedPlan,
+    modeRestored,
+    modelMenuOpen,
+    modelMenuItems,
+    modelMenuLabels,
+    modelSwitched,
+    searchOpen,
+    searchActive,
+    searchFocused,
+    searchEscShown,
+    searchClearShown,
+    searchCleared,
+    searchClosed,
     serif: document.documentElement.dataset.font === "serif",
     fontSans,
     fontSerif,
@@ -455,6 +572,8 @@ const PROBE = `(async () => {
     automationTopRow,
     automationBottomRow,
     sidebarRowCount,
+    searchInStrip,
+    searchAfterToggle,
     schedulesOpen,
     schedulesTabs,
     templateCards,
@@ -517,8 +636,8 @@ const FULLSCREEN_PROBE = `(async () => {
 })()`;
 
 function fail(message) {
-  console.error(`ui-smoke: ${message}`);
-  app.exit(1);
+  process.stderr.write(`ui-smoke: ${message}\n`);
+  setTimeout(() => app.exit(1), 50);
 }
 
 void app.whenReady().then(async () => {
@@ -570,8 +689,8 @@ void app.whenReady().then(async () => {
     railGone: true,
     pane: true,
     statusbarGone: true,
-    statusInTopbar: true,
-    settingsInSidebarBottom: true,
+    appMenuInDragStrip: true,
+    sidebarBottomButtons: 0,
     newTaskInSidebar: true,
     wsSection: true,
     monitor: true,
@@ -583,19 +702,42 @@ void app.whenReady().then(async () => {
     noTasksSection: true,
     monitorOpen: true,
     paneCollapsed: true,
+    collapsedToggleVisible: true,
+    collapsedToggleInStrip: true,
+    openToggleVisible: true,
     paneOpenClosesMonitor: true,
     settingsOpen: true,
     settingsEscClosed: true,
+    themeToggled: true,
+    themeRestored: true,
+    appMenuOpen: true,
+    appMenuItems: 4,
+    appMenuClosed: true,
+    aboutOpen: true,
+    aboutHasVersion: true,
+    aboutClosed: true,
     memoryButtons: true,
     memoryHintPath: true,
     memoryExportHint: true,
     memoryImportHint: true,
     workModeChip: true,
-    workModeMenuThree: true,
+    workModeSegThree: true,
+    workModeSegOneActive: true,
     workModeSwitched: true,
-    topModeHidden: true,
-    modeMenuRadio: true,
-    modeMenuDesc: true,
+    modeChipLabel: "每次询问",
+    permMenuOpen: true,
+    permMenuChecked: 1,
+    permMenuIcons: true,
+    permMenuRole: true,
+    modeSwitchedPlan: true,
+    modeRestored: true,
+    searchOpen: true,
+    searchActive: true,
+    searchFocused: true,
+    searchEscShown: true,
+    searchClearShown: true,
+    searchCleared: true,
+    searchClosed: true,
     serif: true,
     currentRow: true,
     menuOpen: true,
@@ -643,9 +785,13 @@ void app.whenReady().then(async () => {
   if (result.canvas.toLowerCase() !== (dark ? "#17181a" : "#ffffff")) problems.push(`canvas=${result.canvas}`);
   if (result.sidebarBg !== (dark ? "rgb(42, 45, 49)" : "rgb(255, 255, 255)")) problems.push(`sidebarBg=${result.sidebarBg}`);
   if (result.composerBg !== (dark ? "rgb(35, 37, 41)" : "rgb(255, 255, 255)")) problems.push(`composerBg=${result.composerBg}`);
-  if (result.statusBg !== (dark ? "rgb(35, 37, 41)" : "rgb(255, 255, 255)")) problems.push(`statusBg=${result.statusBg}`);
   if (result.stripBg !== result.sidebarBg) problems.push(`stripBg=${result.stripBg}`);
   if (result.topbarBg !== "rgba(0, 0, 0, 0)") problems.push(`topbarBg=${result.topbarBg}`);
+  if (JSON.stringify(result.topActions) !== JSON.stringify(["toggle-sidebar", "ws-search", "toggle-theme", "app-menu"])) {
+    problems.push(`topActions=${JSON.stringify(result.topActions)}`);
+  }
+  if (!result.appMenuLabels.every((label) => label !== "")) problems.push(`appMenuLabels=${JSON.stringify(result.appMenuLabels)}`);
+  if (result.appMenuLabels.at(-1) !== "关于") problems.push(`appMenuLast=${result.appMenuLabels.at(-1)}`);
   if (result.toolsCards !== 6) problems.push(`toolsCards=${result.toolsCards}`);
   if (JSON.stringify(result.topbarIds) !== JSON.stringify(["toggle-right", "toggle-terminal", "toggle-tools"])) {
     problems.push(`topbarIds=${JSON.stringify(result.topbarIds)}`);
@@ -675,7 +821,9 @@ void app.whenReady().then(async () => {
   if (!result.automationTopRow || result.automationBottomRow) {
     problems.push(`automationSidebar=top:${String(result.automationTopRow)},bottom:${String(result.automationBottomRow)}`);
   }
-  if (result.sidebarRowCount !== 3) problems.push(`sidebarRowCount=${result.sidebarRowCount}`);
+  if (result.sidebarRowCount !== 2) problems.push(`sidebarRowCount=${result.sidebarRowCount}`);
+  if (!result.searchInStrip) problems.push("searchInStrip=false");
+  if (!result.searchAfterToggle) problems.push("searchAfterToggle=false");
   if (!result.schedulesOpen) problems.push("schedulesOpen=false");
   if (result.schedulesTabs !== 2) problems.push(`schedulesTabs=${result.schedulesTabs}`);
   if (result.templateCards !== 8) problems.push(`templateCards=${result.templateCards}`);
@@ -705,6 +853,21 @@ void app.whenReady().then(async () => {
   if (renameCalls.length !== 1) problems.push(`renameCalls=${JSON.stringify(renameCalls)}`);
   if (deleteCalls.length !== 1) problems.push(`deleteCalls=${JSON.stringify(deleteCalls)}`);
   if (!workModeCalls.includes("research")) problems.push(`workModeCalls=${JSON.stringify(workModeCalls)}`);
+  if (result.modeChipLabel === "") problems.push("modeChipLabel empty");
+  if (!result.permMenuOpen) problems.push(`permMenuOpen=${String(result.permMenuOpen)}`);
+  if (JSON.stringify(result.permMenuLabels) !== JSON.stringify(["每次询问", "计划只读", "自动执行"])) problems.push(`permMenuLabels=${JSON.stringify(result.permMenuLabels)}`);
+  if (result.permMenuDescs.some((d) => d === "")) problems.push(`permMenuDescs=${JSON.stringify(result.permMenuDescs)}`);
+  if (result.permMenuChecked !== 1) problems.push(`permMenuChecked=${String(result.permMenuChecked)}`);
+  if (!result.permMenuIcons) problems.push("permission menu icons missing");
+  if (!result.permMenuRole) problems.push("permission menu roles missing");
+  if (!result.modeSwitchedPlan) problems.push("mode switch to plan failed");
+  if (!result.modeRestored) problems.push("mode restore to default failed");
+  if (JSON.stringify(setModeCalls) !== JSON.stringify(["plan", "default"])) problems.push(`setModeCalls=${JSON.stringify(setModeCalls)}`);
+  if (!result.modelMenuOpen) problems.push(`modelMenuOpen=${String(result.modelMenuOpen)}`);
+  if (result.modelMenuItems !== 2) problems.push(`modelMenuItems=${String(result.modelMenuItems)}`);
+  if (JSON.stringify(result.modelMenuLabels) !== JSON.stringify(["smoke-model", "small"])) problems.push(`modelMenuLabels=${JSON.stringify(result.modelMenuLabels)}`);
+  if (!result.modelSwitched) problems.push("model switch failed");
+  if (JSON.stringify(modelCalls) !== JSON.stringify(["small"])) problems.push(`modelCalls=${JSON.stringify(modelCalls)}`);
   if (memoryExportCalls.length !== 1) problems.push(`memoryExportCalls=${memoryExportCalls.length}`);
   if (memoryImportCalls.length !== 1) problems.push(`memoryImportCalls=${memoryImportCalls.length}`);
   if (!terminalInputs.includes("echo hi")) problems.push(`terminalInputs=${JSON.stringify(terminalInputs)}`);
@@ -727,17 +890,70 @@ void app.whenReady().then(async () => {
   console.log(JSON.stringify(result));
   console.log(JSON.stringify(fullscreen));
   console.log(JSON.stringify({ newSessionCalls, openWorkspaceCalls, renameCalls, deleteCalls, openFolderAtCalls }));
-  if (process.env.ALTIORA_UI_SHOT_MODE !== undefined) {
+  if (process.env.ALTIORA_UI_SHOT_COLLAPSED !== undefined) {
     try {
-      await window.webContents.executeJavaScript(`document.getElementById("work-mode-picker").click(); true`);
-      await new Promise((resolve) => setTimeout(resolve, 180));
+      await window.webContents.executeJavaScript(
+        `document.dispatchEvent(new KeyboardEvent("keydown", { key: "b", ctrlKey: true, bubbles: true })); true`,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 320));
       const image = await window.webContents.capturePage();
-      const shot = process.env.ALTIORA_UI_SHOT_MODE;
+      const shot = process.env.ALTIORA_UI_SHOT_COLLAPSED;
       const shotPath = isAbsolute(shot) ? shot : join(root, "..", shot);
       await writeFile(shotPath, image.toPNG());
-      console.log(`ui-smoke: mode menu screenshot ${shotPath}`);
+      console.log(`ui-smoke: collapsed sidebar screenshot ${shotPath}`);
+      await window.webContents.executeJavaScript(
+        `document.dispatchEvent(new KeyboardEvent("keydown", { key: "b", ctrlKey: true, bubbles: true })); true`,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 260));
     } catch (error) {
-      fail(`mode menu screenshot failed: ${error instanceof Error ? error.message : String(error)}`);
+      fail(`collapsed sidebar screenshot failed: ${error instanceof Error ? error.message : String(error)}`);
+      return;
+    }
+  }
+  if (process.env.ALTIORA_UI_SHOT_SEARCH !== undefined) {
+    try {
+      await window.webContents.executeJavaScript(`document.getElementById("ws-search").click(); true`);
+      await new Promise((resolve) => setTimeout(resolve, 220));
+      const image = await window.webContents.capturePage();
+      const shot = process.env.ALTIORA_UI_SHOT_SEARCH;
+      const shotPath = isAbsolute(shot) ? shot : join(root, "..", shot);
+      await writeFile(shotPath, image.toPNG());
+      console.log(`ui-smoke: search screenshot ${shotPath}`);
+      await window.webContents.executeJavaScript(`document.getElementById("ws-search").click(); true`);
+    } catch (error) {
+      fail(`search screenshot failed: ${error instanceof Error ? error.message : String(error)}`);
+      return;
+    }
+  }
+  if (process.env.ALTIORA_UI_SHOT_APP_MENU !== undefined) {
+    try {
+      await window.webContents.executeJavaScript(`document.getElementById("app-menu").click(); true`);
+      await new Promise((resolve) => setTimeout(resolve, 160));
+      const image = await window.webContents.capturePage();
+      const shot = process.env.ALTIORA_UI_SHOT_APP_MENU;
+      const shotPath = isAbsolute(shot) ? shot : join(root, "..", shot);
+      await writeFile(shotPath, image.toPNG());
+      console.log(`ui-smoke: app menu screenshot ${shotPath}`);
+    } catch (error) {
+      fail(`app menu screenshot failed: ${error instanceof Error ? error.message : String(error)}`);
+      return;
+    }
+  }
+  if (process.env.ALTIORA_UI_SHOT_PERM !== undefined) {
+    try {
+      await window.webContents.executeJavaScript(`document.getElementById("mode-chip").click(); true`);
+      await new Promise((resolve) => setTimeout(resolve, 180));
+      const image = await window.webContents.capturePage();
+      const shot = process.env.ALTIORA_UI_SHOT_PERM;
+      const shotPath = isAbsolute(shot) ? shot : join(root, "..", shot);
+      await writeFile(shotPath, image.toPNG());
+      console.log(`ui-smoke: permission menu screenshot ${shotPath}`);
+      await window.webContents.executeJavaScript(
+        `document.querySelector("#ctx-menu .ctx-menu-item")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); true`,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 120));
+    } catch (error) {
+      fail(`permission menu screenshot failed: ${error instanceof Error ? error.message : String(error)}`);
       return;
     }
   }
@@ -747,14 +963,6 @@ void app.whenReady().then(async () => {
         `document.dispatchEvent(new KeyboardEvent("keydown", { key: "S", ctrlKey: true, shiftKey: true, bubbles: true })); true`,
       );
       await new Promise((resolve) => setTimeout(resolve, 250));
-      await window.webContents.executeJavaScript(
-        `document.getElementById("work-mode-picker").click(); true`,
-      );
-      await new Promise((resolve) => setTimeout(resolve, 150));
-      await window.webContents.executeJavaScript(
-        `document.querySelectorAll("#ctx-menu .ctx-menu-item")[0].click(); true`,
-      );
-      await new Promise((resolve) => setTimeout(resolve, 200));
       const image = await window.webContents.capturePage();
       const shot = process.env.ALTIORA_UI_SHOT;
       const shotPath = isAbsolute(shot) ? shot : join(root, "..", shot);

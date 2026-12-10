@@ -11,22 +11,52 @@
   </head>
   <body>
     <div class="shell">
-      <div class="drag-strip" aria-hidden="true"></div>
+      <div class="drag-strip">
+        <button type="button" class="icon-button tiny drag-action" id="toggle-sidebar" data-i18n-title="pane.show" data-i18n-aria="pane.show" title="展开会话列表 (Ctrl+B)" aria-label="展开会话列表" aria-expanded="false">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <rect x="1.7" y="2.7" width="12.6" height="10.6" rx="2.4" stroke="currentColor" stroke-width="1.3" />
+            <path d="M6.2 2.7v10.6" stroke="currentColor" stroke-width="1.3" />
+          </svg>
+        </button>
+        <button type="button" class="icon-button tiny drag-action" id="ws-search" data-i18n-title="ws.searchTitle" data-i18n-aria="ws.search" title="搜索 (Ctrl+K)" aria-label="搜索">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <circle cx="7" cy="7" r="4.4" stroke="currentColor" stroke-width="1.4" />
+            <path d="M10.4 10.4L14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+          </svg>
+        </button>
+        <button type="button" class="icon-button tiny drag-action" id="toggle-theme" data-i18n-title="theme.toggle" data-i18n-aria="theme.toggle" title="切换主题" aria-label="切换主题">
+          <svg class="theme-moon" width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M12.9 9.9A5.4 5.4 0 016.1 3.1 5.5 5.5 0 1012.9 9.9z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" />
+          </svg>
+          <svg class="theme-sun" width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <circle cx="8" cy="8" r="3.1" stroke="currentColor" stroke-width="1.3" />
+            <path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
+          </svg>
+        </button>
+        <button type="button" class="icon-button tiny drag-action" id="app-menu" data-i18n-title="app.menu" data-i18n-aria="app.menu" title="应用菜单" aria-label="应用菜单" aria-haspopup="menu">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M3 4.2h10M3 8h10M3 11.8h10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
       <div class="app-body">
       <div class="left" id="left">
         <aside class="sidebar" id="sidebar">
           <div class="side-top">
-            <div class="side-brand-row">
-              <button type="button" class="mode-picker" id="work-mode-picker" data-i18n-title="workMode.title" title="切换工作模式" aria-haspopup="menu">
-                <span id="work-mode-label" data-i18n="workMode.main">通用</span>
-                <span class="chev" aria-hidden="true">▾</span>
-              </button>
-              <button type="button" class="icon-button tiny" id="collapse-sidebar" data-i18n-title="pane.hide" data-i18n-aria="pane.hide" title="收起会话列表 (Ctrl+B)" aria-label="收起会话列表">
-                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                  <rect x="1.7" y="2.7" width="12.6" height="10.6" rx="2.4" stroke="currentColor" stroke-width="1.3" />
-                  <path d="M6.2 2.7v10.6" stroke="currentColor" stroke-width="1.3" />
+            <div class="side-brand">
+              <span class="side-brand-mark" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                  <rect class="brand-tile" width="24" height="24" rx="7" />
+                  <path class="brand-peak" d="M13.1 17.2l3.8-5.8 3.9 5.8z" />
+                  <path class="brand-peak" d="M4.2 17.2l6-10.3 6 10.3z" />
                 </svg>
-              </button>
+              </span>
+              <span class="side-brand-name">Altiora</span>
+            </div>
+            <div class="seg work-mode-seg" id="work-mode-seg" role="group" data-i18n-aria="workMode.title" aria-label="切换工作模式">
+              <button type="button" class="mode-tab active" data-work-mode="main" data-i18n="workMode.main" aria-pressed="true">通用</button>
+              <button type="button" class="mode-tab" data-work-mode="research" data-i18n="workMode.research" aria-pressed="false">科研</button>
+              <button type="button" class="mode-tab" data-work-mode="modeling" data-i18n="workMode.modeling" aria-pressed="false">三维</button>
             </div>
             <button type="button" class="new-task-btn" id="new-session" data-i18n-title="newTask" data-i18n-aria="newTask" title="新的任务 (Ctrl+N)" aria-label="新的任务">
               <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -41,17 +71,22 @@
               </svg>
               <span data-i18n="nav.automation">自动化</span>
             </button>
-            <button type="button" class="side-nav-row" id="ws-search" data-i18n-title="ws.search" data-i18n-aria="ws.search" title="搜索 (Ctrl+K)" aria-label="搜索">
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <circle cx="7" cy="7" r="4.4" stroke="currentColor" stroke-width="1.4" />
-                <path d="M10.4 10.4L14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
-              </svg>
-              <span data-i18n="ws.search">搜索</span>
-            </button>
           </div>
 
           <div class="ws-search" id="ws-search-box" hidden>
-            <input id="ws-search-input" type="text" data-i18n-placeholder="ws.search" placeholder="搜索会话" />
+            <div class="ws-search-field">
+              <svg class="ws-search-ico" width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <circle cx="7" cy="7" r="4.4" stroke="currentColor" stroke-width="1.4" />
+                <path d="M10.4 10.4L14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+              </svg>
+              <input id="ws-search-input" type="text" data-i18n-placeholder="ws.searchPlaceholder" data-i18n-aria="ws.search" placeholder="搜索会话" aria-label="搜索会话" autocomplete="off" spellcheck="false" />
+              <kbd class="ws-search-esc" id="ws-search-esc">Esc</kbd>
+              <button type="button" class="ws-search-clear" id="ws-search-clear" data-i18n-title="ws.searchClear" data-i18n-aria="ws.searchClear" title="清除" aria-label="清除" hidden>
+                <svg width="10" height="10" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                </svg>
+              </button>
+            </div>
           </div>
 
           <div class="side-scroll">
@@ -92,26 +127,6 @@
             </div>
           </div>
 
-          <div class="side-bottom">
-            <button type="button" class="icon-button tiny" id="nav-skills" data-i18n-title="nav.skills" data-i18n-aria="nav.skills" title="技能" aria-label="技能">
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <path d="M8 1.8l1.8 4 4.4.5-3.3 3 1 4.4L8 11.4l-3.9 2.3 1-4.4-3.3-3 4.4-.5z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" />
-              </svg>
-            </button>
-            <button type="button" class="icon-button tiny" id="nav-connections" data-i18n-title="nav.connections" data-i18n-aria="nav.connections" title="连接" aria-label="连接">
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <circle cx="8" cy="8" r="5.6" stroke="currentColor" stroke-width="1.3" />
-                <circle cx="8" cy="8" r="2" stroke="currentColor" stroke-width="1.3" />
-              </svg>
-            </button>
-            <button type="button" class="icon-button tiny" id="open-settings" data-i18n-title="settings" data-i18n-aria="settings" title="设置" aria-label="设置">
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <circle cx="8" cy="8" r="2.2" stroke="currentColor" stroke-width="1.3" />
-                <path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2M3.6 3.6l1.4 1.4M11 11l1.4 1.4M12.4 3.6L11 5M5 11l-1.4 1.4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
-              </svg>
-            </button>
-            <span class="side-version" id="version">v0.3.0</span>
-          </div>
         </aside>
 
         <div class="edge-sensor pane-edge" id="edge-pane" aria-hidden="true"></div>
@@ -120,23 +135,9 @@
       <div class="workarea">
         <header class="topbar">
           <div class="topbar-left">
-            <button type="button" class="mode-picker topbar-mode" id="work-mode-top" data-i18n-title="workMode.title" title="切换工作模式" aria-haspopup="menu">
-              <span id="work-mode-top-label">通用</span>
-              <span class="chev" aria-hidden="true">▾</span>
-            </button>
-            <button type="button" class="icon-button" id="toggle-sidebar" data-i18n-title="pane.show" data-i18n-aria="pane.show" title="展开会话列表 (Ctrl+B)" aria-label="展开会话列表" aria-expanded="true" hidden>
-              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <rect x="1.7" y="2.7" width="12.6" height="10.6" rx="2.4" stroke="currentColor" stroke-width="1.3" />
-                <path d="M6.2 2.7v10.6" stroke="currentColor" stroke-width="1.3" />
-              </svg>
-            </button>
             <div class="session-title" id="session-title" data-i18n="session.new">新任务</div>
           </div>
           <div class="topbar-right">
-            <div class="status" id="status">
-              <span class="dot" id="status-dot"></span>
-              <span id="status-text" data-i18n="status.starting">启动中</span>
-            </div>
             <button type="button" class="icon-button" id="toggle-right" data-i18n-title="monitor.show" data-i18n-aria="monitor.show" title="任务监控 (Ctrl+Shift+S)" aria-label="任务监控" aria-expanded="false">
               <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                 <path d="M6.4 4.3h7.3M6.4 8h7.3M6.4 11.7h5.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
@@ -188,7 +189,14 @@
             <textarea id="prompt" rows="1" data-i18n-placeholder="composer.placeholder" placeholder="描述交给 Altiora 的任务" spellcheck="false"></textarea>
             <div class="composer-actions">
               <div class="chips">
-                <button type="button" class="chip" id="mode-chip" data-i18n-title="composer.mode" title="权限模式">默认</button>
+                <button type="button" class="chip mode-select mode-default" id="mode-chip" data-i18n-title="composer.mode" title="权限模式" aria-haspopup="menu">
+                  <svg class="mode-select-ico" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path d="M8 2.2l4.8 1.9v4.1c0 2.8-2 4.8-4.8 5.6-2.8-.8-4.8-2.8-4.8-5.6V4.1z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" />
+                    <path d="M6 8.1l1.3 1.3 2.8-2.9" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                  <span id="mode-chip-label">默认</span>
+                  <span class="mode-select-chev" aria-hidden="true">▾</span>
+                </button>
                 <button type="button" class="chip" id="model-chip" data-i18n-title="composer.model" title="当前模型">model</button>
               </div>
               <div class="buttons">

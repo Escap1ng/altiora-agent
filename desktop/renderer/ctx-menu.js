@@ -32,6 +32,26 @@ export function openMenu(trigger, items, opts = {}) {
     const b = document.createElement("button");
     b.type = "button";
     b.className = `ctx-menu-item${item.danger === true ? " danger" : ""}`;
+    if (item.icon !== undefined) {
+      b.classList.add("with-ico");
+      const ico = document.createElement("span");
+      ico.className = "ctx-menu-ico";
+      ico.setAttribute("aria-hidden", "true");
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("width", "16");
+      svg.setAttribute("height", "16");
+      svg.setAttribute("viewBox", "0 0 16 16");
+      svg.setAttribute("fill", "none");
+      const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      p.setAttribute("d", item.icon);
+      p.setAttribute("stroke", "currentColor");
+      p.setAttribute("stroke-width", "1.3");
+      p.setAttribute("stroke-linecap", "round");
+      p.setAttribute("stroke-linejoin", "round");
+      svg.append(p);
+      ico.append(svg);
+      b.append(ico);
+    }
     if (item.desc !== undefined) {
       b.classList.add("col");
       const text = document.createElement("span");
