@@ -108,13 +108,13 @@ Node.js 22.18 或更新版本。开发时由 Node 的类型剥离直接运行 Ty
 
 ```sh
 export ALTIORA_API_KEY=...
-altiora run "summarize this repository" --model deepseek-chat --base-url https://api.deepseek.com/v1
+altiora run "summarize this repository" --model deepseek-flash --base-url https://api.deepseek.com/v1
 ```
 
 写文件与执行命令需要显式规则：
 
 ```sh
-altiora run "fix the failing test" --model deepseek-chat \
+altiora run "fix the failing test" --model deepseek-flash \
   --allow read --allow glob --allow grep \
   --allow "edit(src/**)" --allow "bash(node --test *)"
 ```
@@ -135,13 +135,19 @@ altiora run "fix the failing test" --model deepseek-chat \
 
 `altiora doctor` 是启动失败时的第一站：检查 node 版本、配置有效性与项目配置信任状态、API key 是否存在、provider `/models` 可达性、工作区可写性与会话目录，任一检查出错即以非零码退出。脚本使用可加 `--output-format json`。
 
-交互式会话运行 `altiora chat --model deepseek-chat`。它跨轮保持同一会话、流式输出回答、打印工具活动，并在规则判定为 `ask` 时询问 y/N；`/new` 开启新会话，`/stats` 打印 token 与工具计数，`/compress` 按需压缩会话，`/model` 切换模型并重新探测限制，`/exit` 退出。一轮进行中按 Ctrl+C 只中止该轮，不结束会话。
+交互式会话运行 `altiora chat --model deepseek-flash`。它跨轮保持同一会话、流式输出回答、打印工具活动，并在规则判定为 `ask` 时询问 y/N；`/new` 开启新会话，`/stats` 打印 token 与工具计数，`/compress` 按需压缩会话，`/model` 切换模型并重新探测限制，`/exit` 退出。一轮进行中按 Ctrl+C 只中止该轮，不结束会话。
 
 `contextWindow` 默认为 `"auto"`：启动时向 provider 的 `/models` 列表询问该模型的窗口与输出上限一次，列表无答案时回退到 128k，若配置或 `--context-window` 已给出数值则完全跳过该请求。压缩在解析后窗口的 85% 处触发。
 
 `apply_patch` 把 Codex 风格的 `*** Begin Patch` 更新作为一次编辑跨多个文件应用：每个新增、更新、移动与删除都先在内存中校验，任一 hunk 失败则所有文件保持原样。`edit` 仍是单次唯一替换的工具。
 
 配置优先级为：CLI 参数 > `ALTIORA_*` 环境变量 > `.altiora/config.json` 中的项目配置（仅在受信任时）> `altiora config path` 打印的用户配置。
+
+### 模型接入与选择
+
+`provider` 默认为 `openai`，走 OpenAI 兼容的 `chat/completions` 协议；设为 `"anthropic"`（或给单个 profile 设置 provider）时改用原生 Messages API，默认主机为 `https://api.anthropic.com`。厂商当前模型 ID：`claude-fable-5-2`、`claude-opus-5-5`、`claude-sonnet-5-5`、`claude-haiku-5-5`（1M 上下文、128K 输出），以及 `deepseek-flash`、`deepseek-v4-pro`（1M 上下文、最高 384K 输出）。
+
+`models.<name>` 声明可复用 profile，携带自己的 `provider`、`model`、`baseUrl`、`apiKeyEnv`、`contextWindow`、`temperature` 与 `maxOutputTokens`；`routing` 可把压缩、默认子智能体、explore、planner、executor 指向某个 profile。`altiora models [--live] [--json]` 列出当前模型与全部 profile，`--live` 还会查询各 endpoint。`/model <profile|model>` 在两轮之间切换：命中配置 profile 时一并切换 provider、endpoint 与 key，未命中则按当前 endpoint 的临时模型名处理。桌面模型胶囊提供同样的 profile 列表，运行中拒绝切换。
 
 会话是用户数据目录下的只追加 JSONL 文件。每一轮、每次尝试、每个工具调用、每次权限判定与工具结果都会被记录；模型上下文由该日志投影，因此被中断的工具调用会在恢复时结算。
 
@@ -234,10 +240,10 @@ Hooks 在允许的工具调用前后运行。在用户配置或受信任的 `.al
 
 窗口打开在双语首页：居中的欢迎语与下方输入舱，首轮开始后输入舱下沉到底部。每一轮渲染为时间线，带实时计时、可折叠的思考过程、每个工具调用一行，回答以 Markdown 呈现。
 
-- **工作模式**：侧栏顶部的选择器在 通用（写代码、跑命令、改文件）、科研（查证一手资料）与 三维（自动生成并迭代 3D 模型，专属提示词套件规划中）之间切换。选择本地持久化，只改变每轮运行的系统提示。
-- **侧栏**：新任务、技能与连接入口、定时计划管理器，以及分组行在闭合与展开文件夹之间动画切换的工作区列表。会话标题取自日志中的首条用户消息；搜索可过滤，排序控件在最近与名称之间切换。
+- **工作模式**：Altiora 字标下方的三段按钮在 通用（写代码、跑命令、改文件）、科研（查证一手资料）与 三维（自动生成并迭代 3D 模型，专属提示词套件规划中）之间切换。选择本地持久化，只改变每轮运行的系统提示。
+- **侧栏**：新任务与自动化入口、收纳技能/连接/设置/关于的应用菜单，以及分组行在闭合与展开文件夹之间动画切换的工作区列表。会话标题取自日志中的首条用户消息；搜索可过滤，排序控件在最近与名称之间切换。
 - **进度面板**：常驻列，含计划、工作文件与技能三张卡片。结果文件仅在写入成功后收集，历史回放会重建计划、文件列表与已用工具标签。
-- **输入舱**：权限模式标签在运行时循环 `default / plan / unattended`，模型标签显示当前模型及其上下文窗口。
+- **输入舱**：权限标签打开菜单，在 `default / plan / unattended`（每次询问 / 计划只读 / 自动执行）之间切换；模型标签显示当前模型及其上下文窗口。
 - **设置**：语言（中文或英文）与主题（浅色或深色），均在本地持久化。
 
 调度器随应用启动、退出时停止，因此窗口打开期间定时任务会照常触发。

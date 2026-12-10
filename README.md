@@ -108,13 +108,13 @@ Node.js 22.18 or newer. Development runs TypeScript directly through Node's type
 
 ```sh
 export ALTIORA_API_KEY=...
-altiora run "summarize this repository" --model deepseek-chat --base-url https://api.deepseek.com/v1
+altiora run "summarize this repository" --model deepseek-flash --base-url https://api.deepseek.com/v1
 ```
 
 Writing files and running commands requires an explicit rule:
 
 ```sh
-altiora run "fix the failing test" --model deepseek-chat \
+altiora run "fix the failing test" --model deepseek-flash \
   --allow read --allow glob --allow grep \
   --allow "edit(src/**)" --allow "bash(node --test *)"
 ```
@@ -135,13 +135,19 @@ Rules use `tool(pattern)` syntax and are evaluated deny first, then ask, then al
 
 `altiora doctor` is the first stop when a run fails to start. It checks the node version, config validity and project-config trust, api key presence, provider `/models` reachability, workspace writability and the session directory, and exits non-zero when a check errors. Add `--output-format json` for scripts.
 
-For an interactive session, run `altiora chat --model deepseek-chat`. It keeps one session across turns, streams the answer, prints tool activity, and asks y/N whenever a rule resolves to `ask`; `/new` starts a fresh session, `/stats` prints token and tool counts, `/compress` summarizes the session on demand, `/model` switches models and re-discovers limits, and `/exit` quits. Ctrl+C during a turn aborts it without ending the session.
+For an interactive session, run `altiora chat --model deepseek-flash`. It keeps one session across turns, streams the answer, prints tool activity, and asks y/N whenever a rule resolves to `ask`; `/new` starts a fresh session, `/stats` prints token and tool counts, `/compress` summarizes the session on demand, `/model` switches models and re-discovers limits, and `/exit` quits. Ctrl+C during a turn aborts it without ending the session.
 
 By default `contextWindow` is `"auto"`: the harness asks the provider's `/models` listing for the model's window and output cap once at startup, falls back to 128k when the listing has no answer, and skips the request entirely when config or `--context-window` sets a number. Compaction triggers at 85% of the resolved window.
 
 `apply_patch` applies Codex-style `*** Begin Patch` updates across several files as one edit: every add, update, move and delete is validated in memory first, and a failed hunk leaves all files untouched. `edit` stays the tool for a single unique replacement.
 
 Configuration resolves from CLI flags over `ALTIORA_*` environment variables over the project config in `.altiora/config.json` (only when trusted) over the user config printed by `altiora config path`.
+
+### Providers and model selection
+
+`provider` defaults to `openai`, which speaks the OpenAI-compatible `chat/completions` wire format. Set `provider: "anthropic"` (or a per-profile provider) for the native Messages API; `https://api.anthropic.com` is the default host. Current vendor model IDs: `claude-fable-5-2`, `claude-opus-5-5`, `claude-sonnet-5-5` and `claude-haiku-5-5` (1M context, 128K output), plus `deepseek-flash` and `deepseek-v4-pro` (1M context, up to 384K output).
+
+A `models.<name>` profile carries its own `provider`, `model`, `baseUrl`, `apiKeyEnv`, `contextWindow`, `temperature` and `maxOutputTokens`; `routing` points compaction, the default subagent, explore, planner and executor at a profile. `altiora models [--live] [--json]` lists the active model and every profile, optionally querying each endpoint. `/model <profile|model>` switches between turns: a configured profile name moves the provider, endpoint and key with it, while an unknown name is treated as a raw model on the current endpoint. The desktop model chip offers the same profiles and refuses to switch mid-turn.
 
 Sessions are append-only JSONL files in the user data directory. Every turn, attempt, tool call, permission decision and tool result is recorded; model context is projected from that log, so interrupted tool calls are settled on resume.
 
@@ -234,10 +240,10 @@ Hooks run before or after an allowed tool call. Declare them in the user config 
 
 The window opens on a bilingual home screen: a centered welcome line with the composer beneath it, which sinks to the bottom once the first turn starts. Each turn renders as a timeline with a live timer, collapsible reasoning, one row per tool call, and the answer as Markdown.
 
-- **Work modes**: a picker at the top of the sidebar switches General (code, commands, file edits), Research (verify primary sources) and 3D (auto-generate and iterate 3D models; a dedicated prompt set is planned). The choice persists locally and only changes the per-run system prompt.
-- **Sidebar**: new task, Skills and Connections entries, a Schedules manager, and a workspace list whose group row animates between a closed and an open folder. Session titles come from the first user message in the log; search filters them and the sort control toggles between recent and name.
+- **Work modes**: a three-button bar under the Altiora wordmark switches General (code, commands, file edits), Research (verify primary sources) and 3D (auto-generate and iterate 3D models; a dedicated prompt set is planned). The choice persists locally and only changes the per-run system prompt.
+- **Sidebar**: new task and automations entries, an app menu with Skills, Connections, Settings and About, and a workspace list whose group row animates between a closed and an open folder. Session titles come from the first user message in the log; search filters them and the sort control toggles between recent and name.
 - **Progress panel**: a docked column with plan, working files and skills cards. Result files are collected only after a write succeeds, and history replay rebuilds the plan, the file list and the used-tool chips.
-- **Composer**: permission-mode chip cycles `default / plan / unattended` at runtime, and the model chip shows the active model and its context window.
+- **Composer**: the permission chip opens a menu for `default / plan / unattended` (ask each time, plan only, auto run) at runtime; the model chip shows the active model and its context window.
 - **Settings**: language (Chinese or English) and theme (light or dark), both persisted locally.
 
 The scheduler starts with the app and stops on quit, so scheduled tasks fire while the window is open.

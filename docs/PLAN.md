@@ -84,6 +84,14 @@ M9 has a head start: the `mcpServers` config schema, cross-layer merge and valid
 - A snapshot failure (for example an unwritable checkpoint directory) fails the call before execution instead of running un-undoable work.
 - Verification: unit tests cover restore, deletion, outside-workspace declarations, prune order, log truncation, missing checkpoints and snapshot failure; a runTool integration test checks the `checkpoint` record and file restore; an e2e run performs write, bash and write again, then three rewinds (bash checkpoint included) and asserts the final log has no tool records. 263 root tests and 5 desktop tests pass with lint, typecheck and build green.
 
+### Implemented in the 2026-12-10 revision (M12, unreleased; target CLI 0.5.0)
+
+- Providers: a capability table (`src/providers/capabilities.ts`), a provider factory with per-endpoint caching (`factory.ts`) and a native Anthropic Messages adapter (`anthropic.ts`): streaming text, tool_use/tool_result mapping, `input_json_delta` assembly, usage mapping (input plus cache reads), HTTP and stream-error mapping, no extended thinking. The OpenAI-compatible wire format stays the default.
+- Discovery is provider-aware (`models.ts`): OpenAI `/models` for `context_window`/`context_length`, Anthropic `/v1/models` for ids (windows fall back to config or the fallback constant); doctor uses the same path. An Anthropic config without an explicit `baseUrl` defaults to `https://api.anthropic.com`.
+- Selection: `altiora models [--live] [--json]`; `/model <profile|model>` switches between turns, where a configured profile moves provider, `baseUrl`, `apiKeyEnv` and window with it and an unknown name is a raw model on the current endpoint; `run`/`chat` resolve a profile name passed to `--model`. Switches append a `notice` and re-resolve an `auto` window. The desktop adds `models` to state, a model-chip menu and `altiora:set-model`, refusing to switch mid-turn.
+- Per-model `temperature` and `maxOutputTokens` now reach provider requests for the main loop, subagents and the planner/executor handles.
+- Documented vendor ids: Claude Fable 5.2 (`claude-fable-5-2`), Opus/Sonnet/Haiku 5.5 (1M context, 128K output); DeepSeek `deepseek-flash` and `deepseek-v4-pro` (1M context, up to 384K output).
+
 ## 2. Roadmap
 
 Order stays MCP -> harness introspection -> checkpointing, but each milestone is smaller, has explicit acceptance criteria, and 10b depends on 10a rather than on all of M10.
@@ -138,7 +146,7 @@ Scope:
 
 Acceptance criteria: e2e covers write/edit/apply_patch/bash-declared resources, rewind across multiple checkpoints, and crash between snapshot and tool execution.
 
-### M12 - provider breadth and model switching (CLI 0.5.0)
+### M12 - provider breadth and model switching (implemented, unreleased; target CLI 0.5.0)
 
 Scope:
 
