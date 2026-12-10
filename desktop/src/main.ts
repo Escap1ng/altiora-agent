@@ -101,6 +101,12 @@ ipcMain.handle("altiora:state", () =>
     : { ok: true, state: service.state() },
 );
 
+ipcMain.handle("altiora:catalog", () =>
+  service === undefined
+    ? { ok: false, message: startupError ?? "starting" }
+    : { ok: true, ...service.catalog() },
+);
+
 ipcMain.handle("altiora:run", (_event, prompt: unknown) => {
   if (service === undefined) return { ok: false, message: startupError ?? "starting" };
   if (typeof prompt !== "string" || prompt.trim() === "") {

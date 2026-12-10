@@ -692,6 +692,14 @@ button { font: inherit; color: inherit; background: none; border: none; padding:
 .ws-modal .modal-actions { border-top: 1px solid var(--card-edge); padding-top: 12px; }
 .modal-body { color: var(--muted); overflow-y: auto; font-size: 12.5px; }
 .modal-body ul { margin: 0 0 8px; padding-left: 18px; word-break: break-all; }
+.catalog-list { display: flex; flex-direction: column; gap: 8px; }
+.catalog-row { background: var(--surface-2); border-radius: var(--radius-md); padding: 10px 12px; display: flex; flex-direction: column; gap: 3px; }
+.catalog-head { display: flex; align-items: center; gap: 8px; }
+.catalog-name { color: var(--ink); font-size: 13px; font-weight: 600; }
+.catalog-badge { font-size: 11px; color: var(--muted); border: 1px solid var(--hairline); border-radius: var(--radius-full); padding: 1px 7px; }
+.catalog-desc { font-size: 12.5px; }
+.catalog-meta { font: 11.5px ui-monospace, Consolas, monospace; color: var(--muted); word-break: break-all; }
+.catalog-error { color: var(--danger); font-size: 12px; word-break: break-word; }
 .modal-reason { color: var(--muted); }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .modal-actions button { padding: 8px 18px; border-radius: var(--radius-md); background: var(--accent); color: #fff; font-size: 13.5px; font-weight: 550; transition: filter 120ms ease-out, transform 120ms ease-out; }

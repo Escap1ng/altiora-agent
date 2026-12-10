@@ -12,9 +12,16 @@ export interface McpManagerOptions {
   reservedNames?: Iterable<string>;
 }
 
+export interface McpServerStatus {
+  server: string;
+  toolCount: number;
+  error?: string;
+}
+
 export interface McpDiscovery {
   tools: ToolDefinition[];
   failures: Array<{ server: string; error: string }>;
+  servers: McpServerStatus[];
 }
 
 export interface McpManager {
@@ -171,14 +178,21 @@ export function createMcpManager(options: McpManagerOptions): McpManager {
         const results = await Promise.all(active.map(([server, config]) => connect(server, config)));
         const tools: ToolDefinition[] = [];
         const failures: McpDiscovery["failures"] = [];
+        const servers: McpServerStatus[] = [];
         for (const result of results) {
+          const error = result.failures[0]?.error;
+          servers.push(
+            error === undefined
+              ? { server: result.server, toolCount: result.tools.length }
+              : { server: result.server, toolCount: 0, error },
+          );
           failures.push(...result.failures);
           for (const { tool, client } of result.tools) {
             const base = `mcp_${sanitizeName(result.server)}_${sanitizeName(tool.name)}`;
             tools.push(wrapTool(result.server, tool, client, uniqueName(base, used)));
           }
         }
-        return { tools, failures };
+        return { tools, failures, servers };
       })();
       return discovery;
     },

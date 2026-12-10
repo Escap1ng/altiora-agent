@@ -94,9 +94,13 @@ test("a failing server is isolated and the healthy one still provides tools", as
     cwd: process.cwd(),
   });
   try {
-    const { tools, failures } = await manager.discover();
+    const { tools, failures, servers } = await manager.discover();
     assert.deepEqual(tools.map((tool) => tool.name), ["mcp_good_echo", "mcp_good_peek"]);
     assert.equal(failures.length, 2);
+    const good = servers.find((entry) => entry.server === "good");
+    assert.deepEqual(good, { server: "good", toolCount: 2 });
+    const failedServers = servers.filter((entry) => entry.error !== undefined).map((entry) => entry.server);
+    assert.deepEqual(failedServers, ["silent", "missing"]);
     const silent = failures.find((failure) => failure.server === "silent");
     const missing = failures.find((failure) => failure.server === "missing");
     assert.ok(silent !== undefined && /timed out/.test(silent.error));

@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
 import { sseChunks, startMockServer } from "../../test/mock/openai-server.ts";
 import { AgentService } from "../dist/agent.js";
@@ -250,6 +251,56 @@ test("refuses to switch models while a turn is running", async () => {
     const refused = await service.switchModel("other");
     assert.equal(refused.ok, false);
     await running;
+  } finally {
+    await server.close();
+  }
+});
+
+test("catalog reports discovered skills and mcp server status", async () => {
+  const cwd = await workspace();
+  await mkdir(join(cwd, ".config", "skills"), { recursive: true });
+  await writeFile(join(cwd, ".config", "skills", "hello.md"), "---\nname: hello\ndescription: says hi\n---\nbody\n");
+  await mkdir(join(cwd, ".altiora", "skills"), { recursive: true });
+  await writeFile(join(cwd, ".altiora", "skills", "local.md"), "---\ndescription: local skill\n---\nbody\n");
+  const fixture = fileURLToPath(new URL("../../test/mock/mcp-server.ts", import.meta.url));
+  await writeFile(
+    join(cwd, ".config", "config.json"),
+    JSON.stringify({
+      mcpServers: {
+        demo: { command: process.execPath, args: [fixture] },
+        off: { command: process.execPath, enabled: false },
+      },
+    }),
+  );
+  const server = await startMockServer(() => ({
+    chunks: sseChunks([{ choices: [{ delta: { content: "ok" }, finish_reason: "stop" }] }]),
+  }));
+  try {
+    const service = await AgentService.create({
+      cwd,
+      env: envFor(cwd, server.url),
+      version: "test",
+      send: () => {},
+    });
+    try {
+      const catalog = service.catalog();
+      assert.deepEqual(
+        catalog.skills.map((skill) => [skill.name, skill.source]),
+        [
+          ["hello", "user"],
+          ["local", "project"],
+        ],
+      );
+      assert.equal(catalog.skills[0]?.description, "says hi");
+      const demo = catalog.connections.find((entry) => entry.name === "demo");
+      assert.equal(demo?.enabled, true);
+      assert.equal(demo?.toolCount, 2);
+      const off = catalog.connections.find((entry) => entry.name === "off");
+      assert.equal(off?.enabled, false);
+      assert.equal(off?.toolCount, 0);
+    } finally {
+      service.dispose();
+    }
   } finally {
     await server.close();
   }

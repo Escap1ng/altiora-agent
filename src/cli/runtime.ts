@@ -40,6 +40,14 @@ export interface ResolvedModel {
   maxOutputTokens?: number;
 }
 
+export interface McpServerRuntimeStatus {
+  name: string;
+  command: string;
+  enabled: boolean;
+  toolCount: number;
+  error?: string;
+}
+
 export interface Runtime {
   config: Config;
   baseConfig: Config;
@@ -59,6 +67,7 @@ export interface Runtime {
   modelLimits: ModelLimits | undefined;
   skills: Skill[];
   mcp: McpManager | undefined;
+  mcpServers: McpServerRuntimeStatus[];
 }
 
 export type RuntimeResult = { ok: true; runtime: Runtime } | { ok: false; code: number };
@@ -174,6 +183,7 @@ export async function buildRuntime(io: RuntimeIo, values: Record<string, unknown
   });
   if (skills.length > 0) allTools.push(skillTool(skills));
   let mcp: McpManager | undefined;
+  let mcpServers: McpServerRuntimeStatus[] = [];
   if (Object.keys(config.mcpServers).length > 0) {
     mcp = createMcpManager({
       servers: config.mcpServers,
@@ -185,6 +195,17 @@ export async function buildRuntime(io: RuntimeIo, values: Record<string, unknown
     for (const failure of discovered.failures) {
       io.stderr.write(`mcp server ${failure.server} unavailable: ${failure.error}\n`);
     }
+    const byName = new Map(discovered.servers.map((entry) => [entry.server, entry]));
+    mcpServers = Object.entries(config.mcpServers).map(([name, server]) => {
+      const status = byName.get(name);
+      const base: McpServerRuntimeStatus = {
+        name,
+        command: [server.command, ...(server.args ?? [])].join(" "),
+        enabled: server.enabled !== false,
+        toolCount: status?.toolCount ?? 0,
+      };
+      return status?.error === undefined ? base : { ...base, error: status.error };
+    });
   }
   const registry = createRegistry(allTools);
   const subagentRegistry = createRegistry(allTools.filter((tool) => tool.name !== "task"));
@@ -231,6 +252,7 @@ export async function buildRuntime(io: RuntimeIo, values: Record<string, unknown
       modelLimits,
       skills,
       mcp,
+      mcpServers,
     },
   };
 }

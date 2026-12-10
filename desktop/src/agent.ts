@@ -40,6 +40,27 @@ export interface ReadyState {
   models: ModelChoice[];
 }
 
+export interface CatalogSkill {
+  name: string;
+  description: string;
+  source: "user" | "project";
+  path: string;
+  truncated: boolean;
+}
+
+export interface CatalogConnection {
+  name: string;
+  enabled: boolean;
+  command: string;
+  toolCount: number;
+  error?: string;
+}
+
+export interface CatalogState {
+  skills: CatalogSkill[];
+  connections: CatalogConnection[];
+}
+
 export interface ConfirmRequest {
   id: string;
   tool: string;
@@ -148,6 +169,25 @@ export class AgentService {
             this.runtime.config.model === profile.model && this.runtime.config.provider === provider,
         };
       });
+  }
+
+  catalog(): CatalogState {
+    return {
+      skills: this.runtime.skills.map(({ name, description, source, path, truncated }) => ({
+        name,
+        description,
+        source,
+        path,
+        truncated,
+      })),
+      connections: this.runtime.mcpServers.map((server) => ({
+        name: server.name,
+        enabled: server.enabled,
+        command: server.command,
+        toolCount: server.toolCount,
+        ...(server.error === undefined ? {} : { error: server.error }),
+      })),
+    };
   }
 
   async switchModel(target: string): Promise<{ ok: true; state: ReadyState } | { ok: false; message: string }> {

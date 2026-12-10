@@ -241,7 +241,7 @@ Hooks run before or after an allowed tool call. Declare them in the user config 
 The window opens on a bilingual home screen: a centered welcome line with the composer beneath it, which sinks to the bottom once the first turn starts. Each turn renders as a timeline with a live timer, collapsible reasoning, one row per tool call, and the answer as Markdown.
 
 - **Work modes**: a three-button bar under the Altiora wordmark switches General (code, commands, file edits), Research (verify primary sources) and 3D (auto-generate and iterate 3D models; a dedicated prompt set is planned). The choice persists locally and only changes the per-run system prompt.
-- **Sidebar**: new task and automations entries, an app menu with Skills, Connections, Settings and About, and a workspace list whose group row animates between a closed and an open folder. Session titles come from the first user message in the log; search filters them and the sort control toggles between recent and name.
+- **Sidebar**: new task and automations entries, an app menu with Skills, Connections, Settings and About, and a workspace list whose group row animates between a closed and an open folder. Skills and Connections open read-only panels listing discovered markdown skills and declared MCP servers with their tool counts and startup errors. Session titles come from the first user message in the log; search filters them and the sort control toggles between recent and name.
 - **Progress panel**: a docked column with plan, working files and skills cards. Result files are collected only after a write succeeds, and history replay rebuilds the plan, the file list and the used-tool chips.
 - **Composer**: the permission chip opens a menu for `default / plan / unattended` (ask each time, plan only, auto run) at runtime; the model chip shows the active model and its context window.
 - **Settings**: language (Chinese or English) and theme (light or dark), both persisted locally.
@@ -318,7 +318,7 @@ The detailed plan, acceptance criteria and deferred items live in [docs/PLAN.md]
 | Milestone | Target | Scope |
 |---|---|---|
 | M12 | CLI 0.5.0 | Native Anthropic adapter, capability matrix, `altiora models`, mid-session model switching |
-| M13 | desktop 0.3.0 | Session rename/pin/delete, workspace history, editable skills and connections panels, usage view |
+| M13 | desktop 0.3.0 | Session rename/pin/delete, workspace history, read-only skills and connections panels, usage view |
 
 The order is deliberate: MCP added the largest pool of external tools, M10 turned the harness itself into versioned data that sessions can be compared against, and M11 adds the safety net for file writes. Pointer-based compaction is deferred until summary-based compaction shows measured context loss.
 

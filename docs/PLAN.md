@@ -167,6 +167,8 @@ Scope:
 
 Acceptance criteria: every panel action round-trips through the existing IPC bridge or a newly reviewed channel; no HTTP listener; desktop tests cover rename/pin/delete and workspace switch; screenshots refreshed.
 
+Implemented 2026-12-10 (unreleased): session rename/pin/delete/search and workspace switching were shipped in the 0.3.0 desktop shell; the skills and connections panels now render live runtime data through the `altiora:catalog` IPC (discovered skills with source and path, MCP servers with command, tool count and startup error) instead of milestone placeholders. Remaining: usage view, density setting, keyboard map documentation, desktop tests for rename/pin/delete and workspace switch, refreshed screenshots.
+
 ### Deferred, with triggers
 
 - **Pointer-based compaction**: revisit only when summary-based compaction shows measured context loss in real sessions (track via `/stats` and replay diffs).

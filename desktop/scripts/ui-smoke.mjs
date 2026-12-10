@@ -36,6 +36,20 @@ ipcMain.handle("altiora:set-model", (_event, target) => {
 ipcMain.handle("app:ping", () => ({ version: "0.0.0" }));
 ipcMain.handle("altiora:titlebar-theme", () => ({ ok: true }));
 ipcMain.handle("altiora:state", () => ({ ok: true, state: baseState }));
+const catalogCalls = [];
+ipcMain.handle("altiora:catalog", () => {
+  catalogCalls.push(true);
+  return {
+    ok: true,
+    skills: [
+      { name: "demo-skill", description: "demo description", source: "user", path: "C:/smoke/skills/demo-skill.md", truncated: false },
+    ],
+    connections: [
+      { name: "smoke-mcp", enabled: true, command: "node mcp.js", toolCount: 3 },
+      { name: "broken-mcp", enabled: false, command: "node broken.js", toolCount: 0, error: "spawn failed" },
+    ],
+  };
+});
 ipcMain.handle("altiora:git-status", () => ({
   ok: true,
   status: { repo: true, branch: "main", detached: false, files: 5, untracked: 1, insertions: 12, deletions: 3, ahead: 1, behind: 0 },
@@ -286,6 +300,24 @@ const PROBE = `(async () => {
   $("#info-close").click();
   await sleep(40);
   const aboutClosed = $("#info").hidden;
+  $("#app-menu").click();
+  await sleep(40);
+  document.querySelectorAll("#ctx-menu .ctx-menu-item")[0].click();
+  await sleep(80);
+  const catalogSkillsOpen = !$("#info").hidden;
+  const catalogSkillRows = document.querySelectorAll("#info-body .catalog-row").length;
+  const catalogSkillName = $("#info-body .catalog-name")?.textContent ?? "";
+  $("#info-close").click();
+  await sleep(30);
+  $("#app-menu").click();
+  await sleep(40);
+  document.querySelectorAll("#ctx-menu .ctx-menu-item")[1].click();
+  await sleep(80);
+  const catalogConnRows = document.querySelectorAll("#info-body .catalog-row").length;
+  const catalogErrorShown = ($("#info-body .catalog-error")?.textContent ?? "").includes("spawn failed");
+  $("#info-close").click();
+  await sleep(30);
+  const catalogClosed = $("#info").hidden;
   const workModeSeg = $("#work-mode-seg");
   const workModeChip = workModeSeg !== null && workModeSeg.closest(".sidebar") !== null;
   const workModeButtons = [...document.querySelectorAll("#work-mode-seg [data-work-mode]")];
@@ -473,6 +505,11 @@ const PROBE = `(async () => {
   document.dispatchEvent(new KeyboardEvent("keydown", { key: "t", ctrlKey: true, shiftKey: true, bubbles: true }));
   await sleep(80);
   const toolsShortcutOpen = $(".shell").classList.contains("tools-open");
+  document.querySelectorAll("#tools-body .tool-card")[4].click();
+  await sleep(80);
+  const toolsCatalogOpen = !$("#info").hidden;
+  $("#info-close").click();
+  await sleep(30);
   $("#toggle-tools").click();
   await sleep(60);
   const toolsClosed = !$(".shell").classList.contains("tools-open");
@@ -527,6 +564,12 @@ const PROBE = `(async () => {
     aboutOpen,
     aboutHasVersion,
     aboutClosed,
+    catalogSkillsOpen,
+    catalogSkillRows,
+    catalogSkillName,
+    catalogConnRows,
+    catalogErrorShown,
+    catalogClosed,
     memoryButtons,
     memoryHintPath,
     memoryExportHint,
@@ -593,6 +636,7 @@ const PROBE = `(async () => {
     toolsExclusive,
     toolsMonitorSwitch,
     toolsShortcutOpen,
+    toolsCatalogOpen,
     toolsClosed,
     qoOpen,
     qoEscClosed,
@@ -716,6 +760,11 @@ void app.whenReady().then(async () => {
     aboutOpen: true,
     aboutHasVersion: true,
     aboutClosed: true,
+    catalogSkillsOpen: true,
+    catalogSkillRows: 1,
+    catalogConnRows: 2,
+    catalogErrorShown: true,
+    catalogClosed: true,
     memoryButtons: true,
     memoryHintPath: true,
     memoryExportHint: true,
@@ -755,6 +804,7 @@ void app.whenReady().then(async () => {
     toolsExclusive: true,
     toolsMonitorSwitch: true,
     toolsShortcutOpen: true,
+    toolsCatalogOpen: true,
     toolsClosed: true,
     qoOpen: true,
     qoEscClosed: true,
@@ -792,6 +842,8 @@ void app.whenReady().then(async () => {
   }
   if (!result.appMenuLabels.every((label) => label !== "")) problems.push(`appMenuLabels=${JSON.stringify(result.appMenuLabels)}`);
   if (result.appMenuLabels.at(-1) !== "关于") problems.push(`appMenuLast=${result.appMenuLabels.at(-1)}`);
+  if (result.catalogSkillName !== "demo-skill") problems.push(`catalogSkillName=${result.catalogSkillName}`);
+  if (catalogCalls.length !== 3) problems.push(`catalogCalls=${catalogCalls.length}`);
   if (result.toolsCards !== 6) problems.push(`toolsCards=${result.toolsCards}`);
   if (JSON.stringify(result.topbarIds) !== JSON.stringify(["toggle-right", "toggle-terminal", "toggle-tools"])) {
     problems.push(`topbarIds=${JSON.stringify(result.topbarIds)}`);

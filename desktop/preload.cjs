@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld("altiora", {
   ping: () => ipcRenderer.invoke("app:ping"),
   setTitlebarTheme: (theme) => ipcRenderer.invoke("altiora:titlebar-theme", theme),
   state: () => ipcRenderer.invoke("altiora:state"),
+  catalog: () => ipcRenderer.invoke("altiora:catalog"),
   gitStatus: () => ipcRenderer.invoke("altiora:git-status"),
   run: (prompt) => ipcRenderer.invoke("altiora:run", prompt),
   abort: () => ipcRenderer.invoke("altiora:abort"),

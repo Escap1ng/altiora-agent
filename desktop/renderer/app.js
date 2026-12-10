@@ -216,8 +216,8 @@ toggleThemeEl.addEventListener("click", () => {
 });
 appMenuEl.addEventListener("click", () => {
   openMenu(appMenuEl, [
-    { label: t("info.skills.title"), onSelect: () => showInfo(t("info.skills.title"), [t("info.skills.1"), t("info.skills.2")]) },
-    { label: t("info.connections.title"), onSelect: () => showInfo(t("info.connections.title"), [t("info.connections.1"), t("info.connections.2")]) },
+    { label: t("info.skills.title"), onSelect: () => void openCatalog("skills") },
+    { label: t("info.connections.title"), onSelect: () => void openCatalog("connections") },
     { gap: true },
     { label: t("settings.title"), onSelect: () => actions.openSettings() },
     { gap: true },
@@ -292,8 +292,8 @@ const TOOLS = [
   { key: "folder", run: () => void api.openFolderAt(currentWorkspacePath) },
   { key: "newTask", kbd: "Ctrl+N", run: () => void doNewSession() },
   { key: "monitor", kbd: "Ctrl+Shift+S", run: () => { setToolsOpen(false); setRightPanel(true); } },
-  { key: "skills", run: () => showInfo(t("info.skills.title"), [t("info.skills.1"), t("info.skills.2")]) },
-  { key: "connections", run: () => showInfo(t("info.connections.title"), [t("info.connections.1"), t("info.connections.2")]) },
+  { key: "skills", run: () => void openCatalog("skills") },
+  { key: "connections", run: () => void openCatalog("connections") },
 ];
 function renderTools() {
   toolsBodyEl.replaceChildren();
@@ -1250,6 +1250,49 @@ denyEl.addEventListener("click", () => closeConfirm(false));
 function showInfo(title, lines) {
   infoTitleEl.textContent = title; infoBodyEl.replaceChildren();
   for (const l of lines) { const p = document.createElement("p"); p.textContent = l; infoBodyEl.append(p); }
+  infoEl.hidden = false; infoCloseEl.focus();
+}
+function catalogRow(kind, entry) {
+  const row = document.createElement("div"); row.className = "catalog-row";
+  const head = document.createElement("div"); head.className = "catalog-head";
+  const name = document.createElement("span"); name.className = "catalog-name"; name.textContent = entry.name;
+  const badge = document.createElement("span"); badge.className = "catalog-badge";
+  badge.textContent = kind === "skills"
+    ? t(`catalog.source.${entry.source}`)
+    : t(entry.enabled ? "catalog.connections.enabled" : "catalog.connections.disabled");
+  head.append(name, badge);
+  row.append(head);
+  if (kind === "skills") {
+    const desc = document.createElement("div"); desc.className = "catalog-desc"; desc.textContent = entry.description;
+    row.append(desc);
+  }
+  const meta = document.createElement("div"); meta.className = "catalog-meta";
+  meta.textContent = kind === "skills"
+    ? entry.path
+    : `${entry.command} · ${t("catalog.connections.tools", { n: String(entry.toolCount) })}`;
+  row.append(meta);
+  if (entry.error !== undefined) {
+    const error = document.createElement("div"); error.className = "catalog-error";
+    error.textContent = t("catalog.connections.error", { message: entry.error });
+    row.append(error);
+  }
+  return row;
+}
+async function openCatalog(kind) {
+  const r = await api.catalog();
+  if (r.ok !== true) { addNotice(r.message, "error"); return; }
+  infoTitleEl.textContent = t(kind === "skills" ? "info.skills.title" : "info.connections.title");
+  infoBodyEl.replaceChildren();
+  const entries = kind === "skills" ? r.skills : r.connections;
+  if (entries.length === 0) {
+    const p = document.createElement("p");
+    p.textContent = t(kind === "skills" ? "catalog.skills.empty" : "catalog.connections.empty");
+    infoBodyEl.append(p);
+  } else {
+    const list = document.createElement("div"); list.className = "catalog-list";
+    for (const entry of entries) list.append(catalogRow(kind, entry));
+    infoBodyEl.append(list);
+  }
   infoEl.hidden = false; infoCloseEl.focus();
 }
 infoCloseEl.addEventListener("click", () => { infoEl.hidden = true; });
