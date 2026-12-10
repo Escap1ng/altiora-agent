@@ -119,10 +119,59 @@ test("a profile can select the Anthropic provider and default host", () => {
 });
 
 test("rejects unknown providers", () => {
-  const resolution = resolveProfiles(config({ provider: "gemini" }), env);
+  const resolution = resolveProfiles(config({ provider: "cohere" }), env);
   assert.equal(resolution.ok, false);
   if (resolution.ok) return;
   assert.match(resolution.error, /unknown provider/);
+});
+
+test("a vendor preset supplies the endpoint and key env", () => {
+  const profiles = expectOk(
+    resolveProfiles(
+      config({
+        models: {
+          ds: { provider: "deepseek", model: "deepseek-flash" },
+        },
+        routing: { explore: "ds" },
+      }),
+      { ...env, DEEPSEEK_API_KEY: "ds-key" },
+    ),
+  );
+  assert.equal(profiles.explore.provider, "deepseek");
+  assert.equal(profiles.explore.baseUrl, "https://api.deepseek.com");
+  assert.equal(profiles.explore.apiKeyEnv, "DEEPSEEK_API_KEY");
+  assert.equal(profiles.explore.apiKey, "ds-key");
+});
+
+test("a local preset without a required key does not fail resolution", () => {
+  const profiles = expectOk(
+    resolveProfiles(
+      config({
+        models: {
+          local: { provider: "ollama", model: "qwen3.8:27b" },
+        },
+        routing: { planner: "local" },
+      }),
+      env,
+    ),
+  );
+  assert.equal(profiles.planner.provider, "ollama");
+  assert.equal(profiles.planner.baseUrl, "http://127.0.0.1:11434/v1");
+  assert.equal(profiles.planner.apiKey, "");
+});
+
+test("switching to a vendor profile rewrites endpoint and key env", () => {
+  const base = config({
+    models: {
+      ds: { provider: "deepseek", model: "deepseek-v4-pro", contextWindow: 1000000 },
+    },
+  });
+  const switched = resolveModelSwitch(base, { ...env, DEEPSEEK_API_KEY: "ds-key" }, "ds");
+  if (!switched.ok) assert.fail(switched.error);
+  assert.equal(switched.value.config.provider, "deepseek");
+  assert.equal(switched.value.config.baseUrl, "https://api.deepseek.com");
+  assert.equal(switched.value.config.apiKeyEnv, "DEEPSEEK_API_KEY");
+  assert.equal(switched.value.profiles.main.apiKey, "ds-key");
 });
 
 test("switching to a profile rewrites provider, endpoint and window", () => {

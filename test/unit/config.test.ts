@@ -160,3 +160,32 @@ test("resolveConfig defaults the base URL from the provider", () => {
   const explicit = resolveConfig({ provider: "anthropic", baseUrl: "https://proxy.example" });
   assert.equal(explicit.baseUrl, "https://proxy.example");
 });
+
+test("resolveConfig fills vendor preset endpoints and key envs", () => {
+  const deepseek = resolveConfig({ provider: "deepseek" });
+  assert.equal(deepseek.baseUrl, "https://api.deepseek.com");
+  assert.equal(deepseek.apiKeyEnv, "DEEPSEEK_API_KEY");
+  const gemini = resolveConfig({ provider: "gemini" });
+  assert.equal(gemini.baseUrl, "https://generativelanguage.googleapis.com");
+  assert.equal(gemini.apiKeyEnv, "GEMINI_API_KEY");
+  const explicit = resolveConfig({ provider: "deepseek", baseUrl: "https://proxy.example", apiKeyEnv: "DS_KEY" });
+  assert.equal(explicit.baseUrl, "https://proxy.example");
+  assert.equal(explicit.apiKeyEnv, "DS_KEY");
+});
+
+test("validateConfig rejects unknown providers", () => {
+  assert.match(validateConfig({ provider: "cohere" })[0] ?? "", /unknown provider: cohere/);
+  assert.deepEqual(validateConfig({ provider: "deepseek" }), []);
+  assert.deepEqual(validateConfig({ provider: "gemini" }), []);
+});
+
+test("a config file provider fills preset endpoint and key env defaults", () => {
+  const env = isolatedEnv();
+  const dir = env.ALTIORA_CONFIG_DIR;
+  assert.ok(typeof dir === "string");
+  writeFileSync(join(dir, "config.json"), JSON.stringify({ provider: "deepseek", model: "deepseek-flash" }));
+  const loaded = loadConfig({ cwd: tmpdir(), env });
+  assert.equal(loaded.config.baseUrl, "https://api.deepseek.com");
+  assert.equal(loaded.config.apiKeyEnv, "DEEPSEEK_API_KEY");
+  assert.equal(loaded.apiKey, undefined);
+});

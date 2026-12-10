@@ -73,7 +73,7 @@ Altiora 让完整的 agent 在真实工作目录中干实事：写代码、跑�
 
 ## 状态
 
-当前发布：**0.3.0** 已在 GitHub 上；M11 检查点已实现但未发布。仓库已实现 M0–M11，外加定时计划模块与改版后的桌面界面；下一阶段范围是 M12–M13。
+当前发布：**0.3.0** 已在 GitHub 上（npm 仍为 0.2.0）。M11 检查点、M12 模型接入与首批 M13 桌面面板已实现但未发布。仓库已交付 M0–M12，外加定时计划模块、改版后的桌面界面与实时的技能/连接面板；M13 进行中（剩余：用量视图、密度设置、快捷键文档、截图刷新）。
 
 已交付：
 
@@ -84,6 +84,8 @@ Altiora 让完整的 agent 在真实工作目录中干实事：写代码、跑�
 - 诊断与技能（M10a）：`altiora doctor` 检查 node、配置、API key、provider 可达性与存储，支持文本或 JSON 输出；Markdown 技能从用户配置目录与 `.altiora/skills` 加载，把名称与描述列入系统提示，正文通过只读的 `skill` 工具按需读取。
 - harness 规格、hooks 与指纹（M10b）：会话记录工具集与配置指纹，每轮记录输入指纹；受信配置中声明的 hooks 在允许的工具调用前后执行，带超时，结果写入会话日志。
 - 检查点（M11，未发布）：变更类工具执行前，把它声明的文件复制进会话目录；`sessions rewind` 与 `/rewind` 还原文件并把日志截断到该调用之前。shell 副作用不在此列。
+- 模型接入与选择（M12，未发布）：原生 Anthropic Messages、Gemini GenerateContent 适配器与 OpenAI 兼容适配器并存，主流 OpenAI 兼容厂商以预设形式提供（`deepseek`、`qwen`、`kimi`、`zhipu`、`xai`、`groq`、`mistral`、`openrouter`、`ollama`），`altiora models [--live] [--presets]` 列出 profile 并查询端点，`/model` 在轮次之间切换已配置 profile 或裸模型名，桌面输入舱的模型标签可免重启切换。
+- 桌面补齐（M13，进行中）：会话重命名、置顶、带确认的删除与标题搜索；工作区切换；只读的技能与 MCP 连接面板，数据由运行中的运行时经 `altiora:catalog` 提供（服务器命令、工具数与启动错误）。
 - 桌面界面改版：默认简体中文、英文收在设置中，双语首页且输入舱在首次发送后下沉，常驻进度面板（计划、工作文件、技能），带文件夹开合动画的工作区列表，从日志派生的会话标题，以及运行时权限模式切换。
 - npm 包名为 `altiora-agent`，命令名为 `altiora`。
 
@@ -95,7 +97,7 @@ Altiora 让完整的 agent 在真实工作目录中干实事：写代码、跑�
 - 检查点只还原变更类工具在工作区内声明的文件；`bash` 的 shell 副作用与 hooks 造成的改动不会撤销。每个会话最多保留 50 个检查点，超出按最旧优先清理，存放在会话目录下。
 - `altiora-agent@0.3.0` 已在 GitHub 打 tag，但尚未发布到 npm；npm 上最新仍是 0.2.0。
 - MCP 客户端仅覆盖工具能力：resources、prompts、sampling 与 HTTP/SSE 传输不在范围内。
-- 仅实现 OpenAI 兼容 provider，原生 Anthropic 与 Gemini 适配器尚未提供。
+- 原生适配器覆盖 OpenAI 兼容、Anthropic Messages 与 Gemini GenerateContent；Vertex AI、Bedrock 等云厂商专属鉴权未实现。Gemini 适配器只处理文本与工具，不暴露思考预算或媒体生成。
 - 桌面应用目前面向 Windows，没有浏览器界面。
 - 桌面界面已本地化（中文与英文）；按约定 CLI 输出保持英文。
 - 定时任务无人值守运行，因此没有匹配 `--allow` 规则的写入会被直接拒绝，而不是排队等待批准。
@@ -145,7 +147,21 @@ altiora run "fix the failing test" --model deepseek-flash \
 
 ### 模型接入与选择
 
-`provider` 默认为 `openai`，走 OpenAI 兼容的 `chat/completions` 协议；设为 `"anthropic"`（或给单个 profile 设置 provider）时改用原生 Messages API，默认主机为 `https://api.anthropic.com`。厂商当前模型 ID：`claude-fable-5-2`、`claude-opus-5-5`、`claude-sonnet-5-5`、`claude-haiku-5-5`（1M 上下文、128K 输出），以及 `deepseek-flash`、`deepseek-v4-pro`（1M 上下文、最高 384K 输出）。
+`provider` 默认为 `openai`，走 OpenAI 兼容的 `chat/completions` 协议；设为 `"anthropic"` 时改用原生 Messages API（`https://api.anthropic.com`），设为 `"gemini"` 时改用原生 GenerateContent API（`https://generativelanguage.googleapis.com/v1beta`，`x-goog-api-key`，工具调用会原样回传 `thoughtSignature`）。OpenAI 兼容厂商提供预设，自动填入 endpoint 与 key 变量：`deepseek`、`qwen`、`kimi`、`zhipu`、`xai`、`groq`、`mistral`、`openrouter` 与 `ollama`（无需 key）。profile 设置这些 provider 时继承对应预设，除非显式写了 `baseUrl` 或 `apiKeyEnv`；顶层 `provider` 同理。`altiora models --presets` 打印完整表格。
+
+厂商当前模型 ID（2026 年 12 月）：`claude-fable-5-2`、`claude-opus-5-5`、`claude-sonnet-5-5`、`claude-haiku-5-5`（1M 上下文、128K 输出）；`deepseek-flash`、`deepseek-v4-pro`（1M 上下文、最高 384K 输出）；Gemini 4（`gemini-4-argon`、`gemini-4-carbon`）与 `gemini-3.8-flash`、`gemini-3.1-pro-preview`。模型 ID 轮换很快，`--live` 会读取各 endpoint 的实时列表。
+
+```json
+{
+  "provider": "gemini",
+  "model": "gemini-4-argon",
+  "models": {
+    "ds": { "provider": "deepseek", "model": "deepseek-v4-pro" },
+    "local": { "provider": "ollama", "model": "your-local-model" }
+  },
+  "routing": { "compaction": "ds" }
+}
+```
 
 `models.<name>` 声明可复用 profile，携带自己的 `provider`、`model`、`baseUrl`、`apiKeyEnv`、`contextWindow`、`temperature` 与 `maxOutputTokens`；`routing` 可把压缩、默认子智能体、explore、planner、executor 指向某个 profile。`altiora models [--live] [--json]` 列出当前模型与全部 profile，`--live` 还会查询各 endpoint。`/model <profile|model>` 在两轮之间切换：命中配置 profile 时一并切换 provider、endpoint 与 key，未命中则按当前 endpoint 的临时模型名处理。桌面模型胶囊提供同样的 profile 列表，运行中拒绝切换。
 
@@ -263,19 +279,21 @@ Hooks 在允许的工具调用前后运行。在用户配置或受信任的 `.al
 
 ![首页：居中欢迎语与输入舱](docs/screenshots/zh/home.png)
 
-首页：欢迎语居中，输入舱在其下方，再往下是建议标签。首轮开始后输入舱下沉到底部。
+首页：欢迎语居中，输入舱在其下方，带权限与模型标签；侧栏可切换工作区。
 
 ![完成的一轮：时间线、回答与常驻进度面板](docs/screenshots/zh/app.png)
 
-完成的一轮：带思考过程与本地化工具行的时间线、Markdown 回答，以及展示计划、结果文件与工作区树的进度面板。
+完成的一轮：带思考过程与本地化工具行的时间线、Markdown 回答，以及展示环境、Git 变更、计划与产出文件的进度面板。
 
 ![写入工具调用前的审批对话框](docs/screenshots/zh/approval.png)
 
 写文件的工具调用会等待显式批准，对话框列出确切路径与判定原因。
 
-![从工作区树打开的只读预览](docs/screenshots/zh/preview.png)
+![从快速打开选择器打开的只读预览](docs/screenshots/zh/preview.png)
 
-工作区树以只读预览方式打开文件。
+快速打开选择器以只读预览方式打开文件。
+
+截图可用 `cd desktop && npm run shots` 从当前界面重新生成（中英各一套）。
 
 ## 项目指令与上下文
 
@@ -324,7 +342,7 @@ cd desktop && npm run typecheck && npm test
 
 顺序是刻意的：MCP 带来最大的外部工具池，M10 把 harness 自身变成可比对的版本化数据，M11 为文件写入补上安全网。指针式压缩推迟到基于摘要的压缩出现实测上下文丢失之后再做。
 
-已交付：M9 MCP、M10a/M10b 的诊断、技能、hooks 与 harness 指纹、M11 检查点（未发布）、侧栏会话搜索与排序，以及定时计划模块。
+已交付：M9 MCP、M10a/M10b 的诊断、技能、hooks 与 harness 指纹、M11 检查点（未发布）、M12 模型接入与选择（未发布）、M13 会话管理与只读目录面板（未发布）、侧栏会话搜索与排序，以及定时计划模块。
 
 ### 明确的非目标
 

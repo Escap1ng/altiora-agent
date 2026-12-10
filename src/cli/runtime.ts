@@ -14,6 +14,7 @@ import { createPermissionEngine, type PermissionEngine } from "../permissions/en
 import { parseRuleString } from "../permissions/rules.ts";
 import { cachedProvider } from "../providers/factory.ts";
 import { fetchModelLimits, type ModelLimits } from "../providers/models.ts";
+import { providerKind, requiresApiKey } from "../providers/presets.ts";
 import { deriveMessages } from "../session/derive.ts";
 import { openSession, sessionPath, type SessionLog } from "../session/log.ts";
 import { parseRecords, type Rec } from "../session/records.ts";
@@ -135,7 +136,7 @@ export async function buildRuntime(io: RuntimeIo, values: Record<string, unknown
     io.stderr.write("missing model: pass --model or set ALTIORA_MODEL\n");
     return { ok: false, code: 1 };
   }
-  if (apiKey === undefined) {
+  if (apiKey === undefined && requiresApiKey(config.provider)) {
     io.stderr.write(`missing api key: set ${config.apiKeyEnv}\n`);
     return { ok: false, code: 1 };
   }
@@ -352,7 +353,11 @@ export async function switchMainModel(
 }
 
 export function providerRecordName(provider: string): string {
-  return provider === "anthropic" ? "anthropic" : "openai-compat";
+  const kind = providerKind(provider);
+  if (kind === "anthropic") return "anthropic";
+  if (kind === "gemini") return "gemini";
+  if (kind === undefined) return provider;
+  return provider === "openai" ? "openai-compat" : provider;
 }
 
 export interface SessionSetup {

@@ -1,5 +1,6 @@
 import { capabilitiesFor } from "../providers/capabilities.ts";
-import { ANTHROPIC_DEFAULT_BASE_URL, type Config, type ContextWindow, type RoutingConfig } from "./schema.ts";
+import { defaultApiKeyEnvFor, defaultBaseUrlFor, requiresApiKey } from "../providers/presets.ts";
+import type { Config, ContextWindow, RoutingConfig } from "./schema.ts";
 
 export type ModelRole = "main" | "compaction" | "subagent" | "explore" | "planner" | "executor";
 
@@ -37,6 +38,13 @@ export type ProfileResolution =
   | { ok: true; profiles: Record<ModelRole, ResolvedProfile> }
   | { ok: false; error: string };
 
+function endpointFor(provider: string, config: Config): { baseUrl: string; apiKeyEnv: string } {
+  return {
+    baseUrl: defaultBaseUrlFor(provider) ?? config.baseUrl,
+    apiKeyEnv: defaultApiKeyEnvFor(provider) ?? config.apiKeyEnv,
+  };
+}
+
 export function resolveProfiles(config: Config, env: NodeJS.ProcessEnv): ProfileResolution {
   if (capabilitiesFor(config.provider) === undefined) {
     return { ok: false, error: `unknown provider: ${config.provider}` };
@@ -69,9 +77,10 @@ export function resolveProfiles(config: Config, env: NodeJS.ProcessEnv): Profile
     if (capabilitiesFor(provider) === undefined) {
       return { ok: false, error: `unknown provider for model profile ${target}: ${provider}` };
     }
-    const apiKeyEnv = profile.apiKeyEnv ?? config.apiKeyEnv;
+    const endpoint = profile.provider === undefined ? config : endpointFor(provider, config);
+    const apiKeyEnv = profile.apiKeyEnv ?? endpoint.apiKeyEnv;
     const apiKey = env[apiKeyEnv] ?? "";
-    if (apiKey === "") {
+    if (apiKey === "" && requiresApiKey(provider)) {
       return { ok: false, error: `missing api key for model profile ${target}: set ${apiKeyEnv}` };
     }
     profiles[role] = {
@@ -79,13 +88,7 @@ export function resolveProfiles(config: Config, env: NodeJS.ProcessEnv): Profile
       name: target,
       model: profile.model,
       provider,
-      baseUrl:
-        profile.baseUrl ??
-        (profile.provider === undefined
-          ? config.baseUrl
-          : provider === "anthropic"
-            ? ANTHROPIC_DEFAULT_BASE_URL
-            : config.baseUrl),
+      baseUrl: profile.baseUrl ?? endpoint.baseUrl,
       apiKey,
       apiKeyEnv,
       contextWindow: profile.contextWindow ?? "auto",
@@ -110,18 +113,13 @@ export function resolveModelSwitch(config: Config, env: NodeJS.ProcessEnv, targe
     next = { ...config, model: name };
   } else {
     const provider = profile.provider ?? config.provider;
+    const endpoint = profile.provider === undefined ? config : endpointFor(provider, config);
     next = {
       ...config,
       provider,
       model: profile.model,
-      baseUrl:
-        profile.baseUrl ??
-        (profile.provider === undefined
-          ? config.baseUrl
-          : provider === "anthropic"
-            ? ANTHROPIC_DEFAULT_BASE_URL
-            : config.baseUrl),
-      apiKeyEnv: profile.apiKeyEnv ?? config.apiKeyEnv,
+      baseUrl: profile.baseUrl ?? endpoint.baseUrl,
+      apiKeyEnv: profile.apiKeyEnv ?? endpoint.apiKeyEnv,
       contextWindow: profile.contextWindow ?? "auto",
     };
     if (profile.temperature !== undefined) next.temperature = profile.temperature;
@@ -133,7 +131,7 @@ export function resolveModelSwitch(config: Config, env: NodeJS.ProcessEnv, targe
   const base = resolveProfiles(config, env);
   if (!base.ok) return base;
   const apiKey = env[next.apiKeyEnv] ?? "";
-  if (apiKey === "") {
+  if (apiKey === "" && requiresApiKey(next.provider)) {
     return { ok: false, error: `missing api key for model: set ${next.apiKeyEnv}` };
   }
   const main: ResolvedProfile = {

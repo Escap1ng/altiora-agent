@@ -1,6 +1,7 @@
 import type { Provider } from "../core/types.ts";
 import { AnthropicProvider } from "./anthropic.ts";
 import { capabilitiesFor } from "./capabilities.ts";
+import { GeminiProvider } from "./gemini.ts";
 import { OpenAiCompatProvider } from "./openai-compat.ts";
 
 export interface ProviderTarget {
@@ -16,6 +17,9 @@ export function createProvider(target: ProviderTarget): Provider {
   }
   if (capabilities.id === "anthropic") {
     return new AnthropicProvider({ baseUrl: target.baseUrl, apiKey: target.apiKey });
+  }
+  if (capabilities.id === "gemini") {
+    return new GeminiProvider({ baseUrl: target.baseUrl, apiKey: target.apiKey });
   }
   return new OpenAiCompatProvider({ baseUrl: target.baseUrl, apiKey: target.apiKey });
 }

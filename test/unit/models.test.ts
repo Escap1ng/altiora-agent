@@ -106,6 +106,32 @@ test("lists Anthropic models with the Anthropic headers", async () => {
   }
 });
 
+test("lists Gemini models with token limits and skips non-generative entries", async () => {
+  const mock = await startMockServer(() => ({
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      models: [
+        {
+          name: "models/gemini-4-argon",
+          inputTokenLimit: 1048576,
+          outputTokenLimit: 65536,
+          supportedGenerationMethods: ["generateContent", "countTokens"],
+        },
+        { name: "models/text-embedding-005", supportedGenerationMethods: ["embedContent"] },
+      ],
+    }),
+  }));
+  try {
+    const base = mock.url.replace(/\/v1$/, "");
+    const models = await listProviderModels({ provider: "gemini", baseUrl: base, apiKey: "secret" });
+    assert.deepEqual(models, [{ id: "gemini-4-argon", contextWindow: 1048576, maxOutputTokens: 65536 }]);
+    assert.equal(mock.requests[0]?.url, "/v1beta/models?pageSize=1000");
+    assert.equal(mock.requests[0]?.headers["x-goog-api-key"], "secret");
+  } finally {
+    await mock.close();
+  }
+});
+
 test("returns undefined for an unknown provider", async () => {
-  assert.equal(await listProviderModels({ provider: "gemini", baseUrl: "https://example.com", apiKey: "k" }), undefined);
+  assert.equal(await listProviderModels({ provider: "cohere", baseUrl: "https://example.com", apiKey: "k" }), undefined);
 });

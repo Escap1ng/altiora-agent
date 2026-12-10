@@ -1197,6 +1197,7 @@ function handleFinish(payload) {
   endRun(failed ? t("run.stopped", { reason: payload.stopReason }) : t("run.completed"), failed);
   setBusy(false);
   if (shellEl.classList.contains("right-open")) void loadTree();
+  void refreshState();
   void refreshSessions();
   void refreshGit();
 }
@@ -1707,7 +1708,7 @@ async function openSession(id) {
   const r = await api.openSession(id);
   if (!r.ok) { addNotice(r.message, "error"); return; }
   currentSessionId = r.sessionId;
-  sessionTitleEl.textContent = t("session.fallback", { id: shortId(r.sessionId) });
+  sessionTitleEl.textContent = typeof r.title === "string" && r.title !== "" ? r.title : t("session.new");
   toolRows.clear(); renderHistory(r.history);
   clearPeek();
   await refreshSessions();
@@ -1846,7 +1847,10 @@ async function refreshState() {
   currentWorkspacePath = s.workspace;
   memoryFilePath = s.memoryFile ?? "";
   upsertWorkspace(s.workspace);
-  sessionTitleEl.textContent = t("session.fallback", { id: shortId(s.sessionId) });
+  sessionTitleEl.textContent =
+    typeof s.sessionTitle === "string" && s.sessionTitle !== ""
+      ? s.sessionTitle
+      : t("session.new");
   appVersion = s.version;
   modelChoices = Array.isArray(s.models) ? s.models : [];
   modelChipEl.textContent = s.model;

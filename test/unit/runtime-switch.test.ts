@@ -109,11 +109,26 @@ test("switches between configured profiles and raw model names", async () => {
 test("reports an unknown provider instead of starting", async () => {
   const { cwd, env } = await fixture({
     baseUrl: "https://example.com/v1",
-    provider: "gemini",
+    provider: "cohere",
     apiKeyEnv: "MAIN_KEY",
   });
   const logs = sink();
   const built = await buildRuntime({ cwd, env, stderr: logs.stream, version: "test" }, {});
   assert.equal(built.ok, false);
-  assert.match(logs.text(), /unknown provider: gemini/);
+  assert.match(logs.text(), /unknown provider: cohere/);
+});
+test("builds a native gemini runtime from a preset", async () => {
+  const { cwd, env } = await fixture({
+    provider: "gemini",
+    model: "gemini-4-argon",
+    apiKeyEnv: "GEMINI_KEY",
+    contextWindow: 1000000,
+  });
+  env.GEMINI_KEY = "g-key";
+  const logs = sink();
+  const built = await buildRuntime({ cwd, env, stderr: logs.stream, version: "test" }, {});
+  if (!built.ok) assert.fail(logs.text());
+  assert.equal(built.runtime.provider.id, "gemini");
+  assert.equal(built.runtime.config.baseUrl, "https://generativelanguage.googleapis.com");
+  assert.equal(built.runtime.contextWindow, 1000000);
 });

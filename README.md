@@ -73,7 +73,7 @@ The log is the only source of truth. Model context is rebuilt from it every turn
 
 ## Status
 
-Current release: **0.3.0** on GitHub; M11 checkpointing is implemented but unreleased. The repository implements M0–M11 plus a schedules module and a redesigned desktop UI; the next scope is M12–M13.
+Current release: **0.3.0** on GitHub (npm still serves 0.2.0). M11 checkpointing, M12 provider and model selection, and the first M13 desktop panels are implemented but unreleased. The repository ships M0–M12 plus a schedules module, a redesigned desktop UI and live skills/connections panels; M13 is in progress (remaining: usage view, density setting, keyboard map documentation, refreshed screenshots).
 
 Shipped:
 
@@ -84,6 +84,8 @@ Shipped:
 - Doctor and skills (M10a): `altiora doctor` checks node, config, api key, provider reachability and storage with text or JSON output; Markdown skills load from the user config and `.altiora/skills`, list their name and description in the system prompt, and load bodies on demand through a read-only `skill` tool.
 - Harness spec, hooks and fingerprints (M10b): sessions record the tool set and a canonical config fingerprint, turns carry an input fingerprint, and hooks declared in trusted config run around allowed tool calls with a timeout and write their outcomes to the session log.
 - Checkpointing (M11, unreleased): before a mutating tool runs, the files it declares are copied into the session directory; `sessions rewind` and `/rewind` restore them and truncate the log to that call. Shell side effects are not captured.
+- Providers and model selection (M12, unreleased): native Anthropic Messages and Gemini GenerateContent adapters sit beside the OpenAI-compatible one, mainstream OpenAI-compatible vendors ship as presets (`deepseek`, `qwen`, `kimi`, `zhipu`, `xai`, `groq`, `mistral`, `openrouter`, `ollama`), `altiora models [--live] [--presets]` lists profiles and queries endpoints, `/model` switches between configured profiles or raw model IDs between turns, and the desktop composer chip switches profiles without restarting.
+- Desktop parity (M13, in progress): session rename, pin, delete with confirmation and title search; workspace switching; read-only skills and MCP connection panels fed from the running runtime through `altiora:catalog` (server command, tool count and startup errors).
 - Desktop UI refresh: Simplified Chinese by default with English in Settings, a bilingual home screen whose composer sinks on the first send, a docked progress panel (plan, working files, skills), a workspace list with folder open/close animation, session titles derived from the log, and runtime permission-mode switching.
 - The npm package is `altiora-agent` and the command is `altiora`.
 
@@ -95,7 +97,7 @@ Known limits:
 - Checkpointing only restores files that mutating tools declare inside the workspace; shell side effects of `bash` and changes made by hooks are not undone. Checkpoints are capped at 50 per session, oldest first, and live under the session directory.
 - `altiora-agent@0.3.0` is tagged on GitHub but not yet published to npm; 0.2.0 remains the latest npm package.
 - The MCP client is tools-only: resources, prompts, sampling and HTTP/SSE transports are out of scope.
-- Only the OpenAI-compatible provider is implemented; native Anthropic and Gemini adapters are not.
+- Native adapters cover OpenAI-compatible, Anthropic Messages and Gemini GenerateContent; Vertex AI, Bedrock and other cloud-specific auth schemes are not implemented. The Gemini adapter is text-and-tools only and does not expose thinking budgets or media generation.
 - The desktop app targets Windows today, and there is no browser UI.
 - The desktop UI is localized (Chinese and English); CLI output stays English by convention.
 - Scheduled tasks run unattended, so a write without a matching `--allow` rule is denied rather than queued for approval.
@@ -145,7 +147,21 @@ Configuration resolves from CLI flags over `ALTIORA_*` environment variables ove
 
 ### Providers and model selection
 
-`provider` defaults to `openai`, which speaks the OpenAI-compatible `chat/completions` wire format. Set `provider: "anthropic"` (or a per-profile provider) for the native Messages API; `https://api.anthropic.com` is the default host. Current vendor model IDs: `claude-fable-5-2`, `claude-opus-5-5`, `claude-sonnet-5-5` and `claude-haiku-5-5` (1M context, 128K output), plus `deepseek-flash` and `deepseek-v4-pro` (1M context, up to 384K output).
+`provider` defaults to `openai`, which speaks the OpenAI-compatible `chat/completions` wire format. Set `provider: "anthropic"` for the native Messages API (`https://api.anthropic.com`) or `provider: "gemini"` for the native GenerateContent API (`https://generativelanguage.googleapis.com/v1beta`, `x-goog-api-key`, `thoughtSignature` round-trip for tool calls). Vendor presets fill the endpoint and key variable for OpenAI-compatible endpoints: `deepseek`, `qwen`, `kimi`, `zhipu`, `xai`, `groq`, `mistral`, `openrouter` and `ollama` (no key required). A profile that sets one of these providers inherits that preset unless `baseUrl` or `apiKeyEnv` is set explicitly; the top-level `provider` behaves the same way. `altiora models --presets` prints the full table.
+
+Current vendor model IDs (December 2026): `claude-fable-5-2`, `claude-opus-5-5`, `claude-sonnet-5-5` and `claude-haiku-5-5` (1M context, 128K output); `deepseek-flash` and `deepseek-v4-pro` (1M context, up to 384K output); Gemini 4 (`gemini-4-argon`, `gemini-4-carbon`) plus `gemini-3.8-flash` and `gemini-3.1-pro-preview`. Model IDs rotate quickly; `--live` reads the live listing from each endpoint.
+
+```json
+{
+  "provider": "gemini",
+  "model": "gemini-4-argon",
+  "models": {
+    "ds": { "provider": "deepseek", "model": "deepseek-v4-pro" },
+    "local": { "provider": "ollama", "model": "your-local-model" }
+  },
+  "routing": { "compaction": "ds" }
+}
+```
 
 A `models.<name>` profile carries its own `provider`, `model`, `baseUrl`, `apiKeyEnv`, `contextWindow`, `temperature` and `maxOutputTokens`; `routing` points compaction, the default subagent, explore, planner and executor at a profile. `altiora models [--live] [--json]` lists the active model and every profile, optionally querying each endpoint. `/model <profile|model>` switches between turns: a configured profile name moves the provider, endpoint and key with it, while an unknown name is treated as a raw model on the current endpoint. The desktop model chip offers the same profiles and refuses to switch mid-turn.
 
@@ -261,19 +277,21 @@ The scheduler starts with the app and stops on quit, so scheduled tasks fire whi
 
 ![Home screen with the bilingual welcome line and the centered composer](docs/screenshots/home.png)
 
-The home screen: a bilingual welcome line, the composer centered beneath it, and suggestion chips. The composer sinks to the bottom once the first turn starts.
+The home screen: a bilingual welcome line, the composer centered beneath it, the permission and model chips, and the workspace switcher in the sidebar.
 
 ![A finished turn with the timeline, the answer and the docked progress panel](docs/screenshots/app.png)
 
-A finished turn: the timeline with reasoning and localized tool rows, the Markdown answer, and the progress panel showing the plan, result files and the workspace tree.
+A finished turn: the timeline with reasoning and localized tool rows, the Markdown answer, and the progress panel with the environment, git changes, plan and output files.
 
 ![Approval dialog shown before a write tool call](docs/screenshots/approval.png)
 
 Tool calls that write files wait for explicit approval, and the dialog lists the exact paths.
 
-![Read-only preview of a file opened from the workspace tree](docs/screenshots/preview.png)
+![Read-only preview of a file opened from the quick-open picker](docs/screenshots/preview.png)
 
-The workspace tree opens files as a read-only preview.
+The quick-open picker opens files as a read-only preview.
+
+Regenerate these from the current UI with `cd desktop && npm run shots` (English and Chinese variants).
 
 ## Project instructions and context
 
@@ -322,7 +340,7 @@ The detailed plan, acceptance criteria and deferred items live in [docs/PLAN.md]
 
 The order is deliberate: MCP added the largest pool of external tools, M10 turned the harness itself into versioned data that sessions can be compared against, and M11 adds the safety net for file writes. Pointer-based compaction is deferred until summary-based compaction shows measured context loss.
 
-Delivered: M9 MCP, M10a/M10b doctor, skills, hooks and harness fingerprints, M11 checkpointing (unreleased), session search and sort in the sidebar, and the schedules module.
+Delivered: M9 MCP, M10a/M10b doctor, skills, hooks and harness fingerprints, M11 checkpointing (unreleased), M12 provider and model selection (unreleased), M13 session management and read-only catalog panels (unreleased), session search and sort in the sidebar, and the schedules module.
 
 ### Explicit non-goals
 

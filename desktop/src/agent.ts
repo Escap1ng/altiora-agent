@@ -33,6 +33,7 @@ export interface ReadyState {
   contextWindow: number;
   contextWindowSource: "config" | "models" | "fallback";
   sessionId: string;
+  sessionTitle: string;
   permissionMode: string;
   workMode: WorkMode;
   memoryFile: string;
@@ -79,7 +80,7 @@ export interface AgentOptions {
 export type RunOutcome = { ok: true; stopReason: StopReason } | { ok: false; message: string };
 
 export type OpenOutcome =
-  | { ok: true; sessionId: string; history: Message[] }
+  | { ok: true; sessionId: string; title: string; history: Message[] }
   | { ok: false; message: string };
 
 export class AgentService {
@@ -146,12 +147,17 @@ export class AgentService {
       contextWindow: this.runtime.contextWindow,
       contextWindowSource: this.runtime.contextWindowSource,
       sessionId: this.session.id,
+      sessionTitle: this.sessionTitle(),
       permissionMode: this.runtime.mode,
       workMode: this.workMode,
       memoryFile: resolveAppPaths(this.options.env).memoryFile,
       version: this.options.version,
       models: this.modelChoices(),
     };
+  }
+
+  private sessionTitle(): string {
+    return listSessions(AgentService.directoryFor(this.options)).find((entry) => entry.id === this.session.id)?.title ?? "";
   }
 
   private modelChoices(): ModelChoice[] {
@@ -263,6 +269,7 @@ export class AgentService {
       return {
         ok: true,
         sessionId: setup.id,
+        title: this.sessionTitle(),
         history: deriveMessages(setup.log.records()).messages,
       };
     } catch (error) {
@@ -288,7 +295,7 @@ export class AgentService {
     this.history = [];
     this.turn = setup.turn;
     this.resumePlan = false;
-    return { ok: true, sessionId: setup.id, history: [] };
+    return { ok: true, sessionId: setup.id, title: "", history: [] };
   }
 
   async run(prompt: string): Promise<RunOutcome> {

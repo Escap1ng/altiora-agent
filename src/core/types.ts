@@ -5,8 +5,8 @@ export interface Usage {
 }
 
 export type Part =
-  | { type: "text"; text: string }
-  | { type: "tool_use"; id: string; name: string; input: unknown };
+  | { type: "text"; text: string; signature?: string }
+  | { type: "tool_use"; id: string; name: string; input: unknown; signature?: string };
 
 export type Message =
   | { role: "system"; content: string }
@@ -30,9 +30,9 @@ export interface ProviderRequest {
 }
 
 export type ProviderEvent =
-  | { type: "text-delta"; text: string }
+  | { type: "text-delta"; text: string; signature?: string }
   | { type: "reasoning-delta"; text: string }
-  | { type: "tool-call-delta"; index: number; id?: string; name?: string; argsDelta?: string }
+  | { type: "tool-call-delta"; index: number; id?: string; name?: string; argsDelta?: string; signature?: string }
   | { type: "usage"; usage: Usage }
   | { type: "finish"; reason: "stop" | "length" | "tool_calls" };
 

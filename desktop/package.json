@@ -12,6 +12,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --test \"test/**/*.test.ts\"",
     "test:ui": "electron scripts/ui-smoke.mjs",
+    "shots": "electron scripts/readme-shots.mjs --lang en --out ../docs/screenshots && electron scripts/readme-shots.mjs --lang zh --out ../docs/screenshots/zh",
     "package": "npm run build && electron-builder --win nsis",
     "start": "npm run build && electron ."
   },

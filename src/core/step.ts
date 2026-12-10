@@ -5,6 +5,7 @@ export interface PendingCall {
   id?: string;
   name?: string;
   arguments: string;
+  signature?: string;
 }
 
 export interface ToolCall {
@@ -32,6 +33,7 @@ export interface StepCollectorOptions {
 export async function collectStep(request: ProviderRequest, options: StepCollectorOptions): Promise<StepOutput> {
   const pending = new Map<number, PendingCall>();
   let text = "";
+  let textSignature: string | undefined;
   let reasoning = "";
   let usage: Usage = { inputTokens: 0, outputTokens: 0 };
 
@@ -42,6 +44,7 @@ export async function collectStep(request: ProviderRequest, options: StepCollect
     switch (event.type) {
       case "text-delta":
         text += event.text;
+        if (event.signature !== undefined) textSignature = event.signature;
         options.onEvent?.({ type: "text-delta", text: event.text });
         break;
       case "reasoning-delta":
@@ -53,6 +56,7 @@ export async function collectStep(request: ProviderRequest, options: StepCollect
         if (event.id !== undefined) call.id = event.id;
         if (event.name !== undefined) call.name = event.name;
         if (event.argsDelta !== undefined) call.arguments += event.argsDelta;
+        if (event.signature !== undefined) call.signature = event.signature;
         pending.set(event.index, call);
         break;
       }
@@ -65,21 +69,24 @@ export async function collectStep(request: ProviderRequest, options: StepCollect
   }
 
   const parts: Part[] = [];
-  if (text !== "") parts.push({ type: "text", text });
+  if (text !== "") {
+    parts.push(textSignature === undefined ? { type: "text", text } : { type: "text", text, signature: textSignature });
+  }
 
   const toolCalls: ToolCall[] = [];
   for (const [index, call] of [...pending.entries()].sort(([left], [right]) => left - right)) {
     if (call.name === undefined) continue;
     const id = call.id ?? `call_${index}`;
+    const signature = call.signature === undefined ? {} : { signature: call.signature };
     if (call.arguments.trim() === "") {
       toolCalls.push({ id, name: call.name, input: {} });
-      parts.push({ type: "tool_use", id, name: call.name, input: {} });
+      parts.push({ type: "tool_use", id, name: call.name, input: {}, ...signature });
       continue;
     }
     try {
       const input: unknown = JSON.parse(call.arguments);
       toolCalls.push({ id, name: call.name, input });
-      parts.push({ type: "tool_use", id, name: call.name, input });
+      parts.push({ type: "tool_use", id, name: call.name, input, ...signature });
     } catch (error) {
       toolCalls.push({
         id,

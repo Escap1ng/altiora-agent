@@ -1,3 +1,5 @@
+import { defaultApiKeyEnvFor, defaultBaseUrlFor, providerKind } from "../providers/presets.ts";
+
 export type PermissionEffect = "allow" | "ask" | "deny";
 export type PermissionMode = "default" | "plan" | "unattended";
 export type ShellChoice = "auto" | "pwsh" | "powershell" | "bash" | "sh";
@@ -189,13 +191,26 @@ export const ANTHROPIC_DEFAULT_BASE_URL = "https://api.anthropic.com";
 
 export function resolveConfig(partial: Partial<Config> = {}): Config {
   const provider = partial.provider ?? DEFAULT_CONFIG.provider;
+  const presetBase = defaultBaseUrlFor(provider);
   const baseUrl =
-    partial.baseUrl ?? (provider === "anthropic" ? ANTHROPIC_DEFAULT_BASE_URL : DEFAULT_CONFIG.baseUrl);
+    partial.baseUrl === undefined
+      ? presetBase ?? DEFAULT_CONFIG.baseUrl
+      : presetBase !== undefined && partial.baseUrl === DEFAULT_CONFIG.baseUrl
+        ? presetBase
+        : partial.baseUrl;
+  const presetEnv = defaultApiKeyEnvFor(provider);
+  const apiKeyEnv =
+    partial.apiKeyEnv === undefined
+      ? presetEnv ?? DEFAULT_CONFIG.apiKeyEnv
+      : presetEnv !== undefined && partial.apiKeyEnv === DEFAULT_CONFIG.apiKeyEnv
+        ? presetEnv
+        : partial.apiKeyEnv;
   return {
     ...DEFAULT_CONFIG,
     ...partial,
     provider,
     baseUrl,
+    apiKeyEnv,
     tools: {
       ...DEFAULT_CONFIG.tools,
       ...partial.tools,
@@ -266,6 +281,9 @@ export function validateConfig(input: unknown): string[] {
   }
   if (typeof input["baseUrl"] === "string" && !/^https?:\/\//.test(input["baseUrl"])) {
     problems.push("baseUrl must start with http:// or https://");
+  }
+  if (typeof input["provider"] === "string" && providerKind(input["provider"]) === undefined) {
+    problems.push(`unknown provider: ${input["provider"]}`);
   }
   for (const key of ["maxSteps", "maxToolCallsPerStep", "maxOutputTokens", "maxOutputChars"] as const) {
     const value = input[key];

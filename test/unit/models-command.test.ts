@@ -122,3 +122,20 @@ test("reports an invalid config without printing a table", async () => {
   assert.match(err.text(), /routing\.compaction must be a non-empty string/);
   assert.equal(out.text(), "");
 });
+test("lists provider presets on demand", async () => {
+  const { cwd, env } = await fixture({
+    provider: "openai",
+    baseUrl: "https://api.example/v1",
+    model: "deepseek-v4-pro",
+    apiKeyEnv: "MAIN_KEY",
+  });
+  const out = capture();
+  const err = capture();
+  const code = await modelsCommand(["--presets"], { cwd, env, stdout: out.stream, stderr: err.stream });
+  assert.equal(code, 0);
+  const text = out.text();
+  assert.match(text, /preset gemini\s+kind=gemini baseUrl=https:\/\/generativelanguage\.googleapis\.com key=GEMINI_API_KEY/);
+  assert.match(text, /preset deepseek\s+kind=openai baseUrl=https:\/\/api\.deepseek\.com key=DEEPSEEK_API_KEY/);
+  assert.match(text, /preset ollama\s+kind=openai .* key=optional/);
+  assert.equal(err.text(), "");
+});

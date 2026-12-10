@@ -2,6 +2,12 @@ import { parseArgs } from "node:util";
 import { loadConfig } from "../config/load.ts";
 import { validateConfig, type Config } from "../config/schema.ts";
 import { listProviderModels, type DiscoveredModel } from "../providers/models.ts";
+import {
+  defaultApiKeyEnvFor,
+  defaultBaseUrlFor,
+  PROVIDER_PRESETS,
+  requiresApiKey,
+} from "../providers/presets.ts";
 
 export interface ModelsIo {
   cwd: string;
@@ -32,6 +38,7 @@ export async function modelsCommand(argv: string[], io: ModelsIo): Promise<numbe
     strict: false,
     options: {
       live: { type: "boolean" },
+      presets: { type: "boolean" },
       json: { type: "boolean" },
       config: { type: "string" },
       "trust-project": { type: "boolean" },
@@ -63,7 +70,7 @@ export async function modelsCommand(argv: string[], io: ModelsIo): Promise<numbe
     const missing: string[] = [];
     for (const profile of profiles) {
       const apiKey = io.env[profile.apiKeyEnv] ?? "";
-      if (apiKey === "") {
+      if (apiKey === "" && requiresApiKey(profile.provider)) {
         missing.push(`${profile.name}: set ${profile.apiKeyEnv}`);
         continue;
       }
@@ -88,6 +95,7 @@ export async function modelsCommand(argv: string[], io: ModelsIo): Promise<numbe
             contextWindow: config.contextWindow,
           },
           profiles,
+          presets: presetViews(),
           ...(values.live === true ? { live } : {}),
         },
         null,
@@ -117,7 +125,32 @@ export async function modelsCommand(argv: string[], io: ModelsIo): Promise<numbe
         : entry.models.map((model) => (model.contextWindow === undefined ? model.id : `${model.id}(${model.contextWindow})`)).join(" ");
     io.stdout.write(`live ${entry.name}: ${list}\n`);
   }
+  if (values.presets === true) {
+    for (const preset of presetViews()) {
+      io.stdout.write(
+        `preset ${preset.id.padEnd(12)} kind=${preset.kind} baseUrl=${preset.baseUrl} key=${preset.requiresApiKey ? preset.apiKeyEnv : "optional"}\n`,
+      );
+    }
+  }
   return 0;
+}
+
+function presetViews(): {
+  id: string;
+  kind: string;
+  displayName: string;
+  baseUrl: string;
+  apiKeyEnv: string;
+  requiresApiKey: boolean;
+}[] {
+  return PROVIDER_PRESETS.map((preset) => ({
+    id: preset.id,
+    kind: preset.kind,
+    displayName: preset.displayName,
+    baseUrl: preset.baseUrl,
+    apiKeyEnv: preset.apiKeyEnv,
+    requiresApiKey: preset.requiresApiKey !== false,
+  }));
 }
 
 function profileViews(config: Config): ProfileView[] {
@@ -141,16 +174,16 @@ function profileViews(config: Config): ProfileView[] {
         name,
         model: profile.model,
         provider,
-        baseUrl: profile.baseUrl ?? defaultBaseUrl(provider, config.baseUrl),
-        apiKeyEnv: profile.apiKeyEnv ?? config.apiKeyEnv,
+        baseUrl:
+          profile.baseUrl ??
+          (profile.provider === undefined ? config.baseUrl : defaultBaseUrlFor(provider) ?? config.baseUrl),
+        apiKeyEnv:
+          profile.apiKeyEnv ??
+          (profile.provider === undefined ? config.apiKeyEnv : defaultApiKeyEnvFor(provider) ?? config.apiKeyEnv),
         contextWindow: profile.contextWindow ?? "auto",
         routing: routes.get(name) ?? [],
       };
     });
-}
-
-function defaultBaseUrl(provider: string, fallback: string): string {
-  return provider === "anthropic" ? "https://api.anthropic.com" : fallback;
 }
 
 function formatWindow(window: number | "auto"): string {

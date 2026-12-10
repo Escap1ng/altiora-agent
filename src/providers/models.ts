@@ -1,5 +1,6 @@
 import { ANTHROPIC_VERSION } from "./anthropic.ts";
 import { capabilitiesFor } from "./capabilities.ts";
+import { geminiRoot } from "./gemini.ts";
 
 export interface ModelLimits {
   contextWindow?: number;
@@ -36,25 +37,48 @@ export async function listProviderModels(options: ProviderListingOptions): Promi
   const base = options.baseUrl.replace(/\/+$/, "");
   const capabilities = capabilitiesFor(options.provider ?? "openai");
   if (capabilities === undefined) return undefined;
-  const anthropic = capabilities.modelListing === "anthropic";
+  const listing = capabilities.modelListing;
+  const anthropic = listing === "anthropic";
+  const gemini = listing === "gemini";
+  const url = anthropic
+    ? `${base}/v1/models?limit=1000`
+    : gemini
+      ? `${geminiRoot(base)}/models?pageSize=1000`
+      : `${base}/models`;
   try {
-    const response = await fetchImpl(anthropic ? `${base}/v1/models?limit=1000` : `${base}/models`, {
+    const response = await fetchImpl(url, {
       headers: anthropic
         ? { "x-api-key": options.apiKey, "anthropic-version": ANTHROPIC_VERSION }
-        : { authorization: `Bearer ${options.apiKey}` },
+        : gemini
+          ? { "x-goog-api-key": options.apiKey }
+          : { authorization: `Bearer ${options.apiKey}` },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (!response.ok) return undefined;
     const payload: unknown = await response.json();
     const data =
       typeof payload === "object" && payload !== null && !Array.isArray(payload)
-        ? (payload as Record<string, unknown>)["data"]
+        ? (payload as Record<string, unknown>)[gemini ? "models" : "data"]
         : undefined;
     if (!Array.isArray(data)) return undefined;
     const models: DiscoveredModel[] = [];
     for (const item of data) {
       if (typeof item !== "object" || item === null || Array.isArray(item)) continue;
       const record = item as Record<string, unknown>;
+      if (gemini) {
+        const name = record["name"];
+        if (typeof name !== "string" || name === "") continue;
+        const methods = record["supportedGenerationMethods"];
+        if (Array.isArray(methods) && !methods.includes("generateContent")) continue;
+        const contextWindow = asTokenCount(record["inputTokenLimit"]);
+        const maxOutputTokens = asTokenCount(record["outputTokenLimit"]);
+        models.push({
+          id: name.replace(/^models\//, ""),
+          ...(contextWindow === undefined ? {} : { contextWindow }),
+          ...(maxOutputTokens === undefined ? {} : { maxOutputTokens }),
+        });
+        continue;
+      }
       const id = record["id"];
       if (typeof id !== "string" || id === "") continue;
       const contextWindow = asTokenCount(record["context_window"]) ?? asTokenCount(record["context_length"]);

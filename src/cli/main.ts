@@ -33,7 +33,7 @@ Commands:
   sessions list|show    Inspect saved sessions
   sessions rewind       Restore files and truncate a session log
   schedule ...          Manage scheduled tasks (list/add/remove/enable/disable/run-now/watch)
-  models                List the active model and configured profiles
+  models                List the active model, profiles and provider presets
   config path|get|set   Inspect or change configuration
   doctor                Check node, config, api key, provider, storage
   init                  Write project config and AGENTS.md

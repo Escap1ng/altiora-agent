@@ -6,6 +6,8 @@ import { projectConfigFile, resolveAppPaths, sessionDirFor } from "../config/pat
 import { validateConfig, type Config } from "../config/schema.ts";
 import { ANTHROPIC_VERSION } from "../providers/anthropic.ts";
 import { capabilitiesFor } from "../providers/capabilities.ts";
+import { geminiRoot } from "../providers/gemini.ts";
+import { requiresApiKey } from "../providers/presets.ts";
 
 export type DoctorStatus = "ok" | "warn" | "error";
 
@@ -135,12 +137,19 @@ async function checkProvider(
     return { name: "provider", status: "error", detail: `unknown provider: ${config.provider}` };
   }
   const anthropic = capabilities.modelListing === "anthropic";
-  const url = anthropic ? `${base}/v1/models?limit=1000` : `${base}/models`;
+  const gemini = capabilities.modelListing === "gemini";
+  const url = anthropic
+    ? `${base}/v1/models?limit=1000`
+    : gemini
+      ? `${geminiRoot(base)}/models?pageSize=1000`
+      : `${base}/models`;
   try {
     const response = await fetchImpl(url, {
       headers: anthropic
         ? { "x-api-key": apiKey, "anthropic-version": ANTHROPIC_VERSION }
-        : { authorization: `Bearer ${apiKey}` },
+        : gemini
+          ? { "x-goog-api-key": apiKey }
+          : { authorization: `Bearer ${apiKey}` },
       signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
     });
     if (response.status === 401 || response.status === 403) {
@@ -152,7 +161,7 @@ async function checkProvider(
     const payload: unknown = await response.json().catch(() => undefined);
     const data =
       typeof payload === "object" && payload !== null && !Array.isArray(payload)
-        ? (payload as Record<string, unknown>)["data"]
+        ? (payload as Record<string, unknown>)[gemini ? "models" : "data"]
         : undefined;
     const count = Array.isArray(data) ? data.length : 0;
     return { name: "provider", status: "ok", detail: `reachable: ${url} (${count} models)` };
@@ -202,15 +211,15 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorCheck[]> 
   } else {
     if (config.model === "") {
       checks.push({ name: "api-key", status: "warn", detail: "no model configured: pass --model or set ALTIORA_MODEL" });
-    } else if (apiKey === undefined) {
+    } else if (apiKey === undefined && requiresApiKey(config.provider)) {
       checks.push({ name: "api-key", status: "error", detail: `missing api key: set ${config.apiKeyEnv}` });
     } else {
       checks.push({ name: "api-key", status: "ok", detail: `${config.apiKeyEnv} is set` });
     }
-    if (config.model === "" || apiKey === undefined) {
+    if (config.model === "" || (apiKey === undefined && requiresApiKey(config.provider))) {
       checks.push({ name: "provider", status: "warn", detail: "skipped: model or api key missing" });
     } else {
-      checks.push(await checkProvider(config, apiKey, options.fetchImpl ?? fetch));
+      checks.push(await checkProvider(config, apiKey ?? "", options.fetchImpl ?? fetch));
     }
   }
 
