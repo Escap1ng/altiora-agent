@@ -2,7 +2,7 @@ import { realpath } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 
 export function resolveWithinRoot(root: string, target: string): { absolute: string } | undefined {
-  const absolute = resolve(root, target);
+  const absolute = resolve(root, target.replaceAll("\\", "/"));
   const rel = relative(root, absolute);
   if (rel === "") return { absolute };
   if (rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return undefined;
