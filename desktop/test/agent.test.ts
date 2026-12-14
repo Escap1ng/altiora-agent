@@ -361,3 +361,39 @@ test("reloads the runtime after a model configuration is written", async () => {
     service.dispose();
   }
 });
+
+test("keeps history consistent with the session log after a failed turn", async () => {
+  const cwd = await workspace();
+  const server = await startMockServer((_request, index) =>
+    index === 0
+      ? { status: 400, body: "{\"error\":{\"message\":\"bad request\"}}" }
+      : { chunks: sseChunks([{ choices: [{ delta: { content: "ok" }, finish_reason: "stop" }] }]) },
+  );
+  try {
+    const service = await AgentService.create({
+      cwd,
+      env: envFor(cwd, server.url),
+      version: "test",
+      send: () => {},
+    });
+    try {
+      const failed = await service.run("first prompt");
+      assert.equal(failed.ok, false);
+      const succeeded = await service.run("second prompt");
+      assert.equal(succeeded.ok, true);
+      assert.equal(server.requests.length, 2);
+      const messages = (server.requests[1]?.body?.["messages"] ?? []) as { role: string; content?: unknown }[];
+      const userMessages = messages.filter((message) => message.role === "user").map((message) => message.content);
+      assert.deepEqual(userMessages, ["first prompt", "second prompt"]);
+      const log = await readFile(
+        join(service.sessionDirectory(), `${service.state().sessionId}.jsonl`),
+        "utf8",
+      );
+      assert.equal(log.match(/"t":"turn\/start"/g)?.length, 2);
+    } finally {
+      service.dispose();
+    }
+  } finally {
+    await server.close();
+  }
+});

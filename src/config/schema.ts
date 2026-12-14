@@ -1,4 +1,4 @@
-import { defaultApiKeyEnvFor, defaultBaseUrlFor, providerKind } from "../providers/presets.ts";
+import { defaultApiKeyEnvFor, defaultBaseUrlFor, providerKind } from "./presets.ts";
 
 export type PermissionEffect = "allow" | "ask" | "deny";
 export type PermissionMode = "default" | "plan" | "unattended" | "auto" | "full";

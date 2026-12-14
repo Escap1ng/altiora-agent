@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Writable } from "node:stream";
 import { test } from "node:test";
-import { buildRuntime, switchMainModel } from "../../src/cli/runtime.ts";
+import { buildRuntime, switchMainModel } from "../../src/runtime/runtime.ts";
 import { startMockServer } from "../mock/openai-server.ts";
 
 function sink(): { stream: Writable; text: () => string } {

@@ -1,6 +1,6 @@
 import type { PlannerConfig } from "../config/schema.ts";
-import type { RetryPolicy } from "../providers/retry.ts";
-import { streamWithRetry } from "../providers/retry.ts";
+import type { RetryPolicy } from "./retry.ts";
+import { streamWithRetry } from "./retry.ts";
 import { deriveMessages } from "../session/derive.ts";
 import { runAgent, type LoopOptions, type RunResult, type RunEvent, type StopReason } from "./loop.ts";
 import { parsePlan, parseStepReport, type Plan, type PlanStep } from "./plan.ts";

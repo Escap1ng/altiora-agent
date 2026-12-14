@@ -1,5 +1,5 @@
-import { toHarnessError } from "../core/errors.ts";
-import type { Provider, ProviderEvent, ProviderRequest } from "../core/types.ts";
+import { toHarnessError } from "./errors.ts";
+import type { Provider, ProviderEvent, ProviderRequest } from "./types.ts";
 
 export interface RetryPolicy {
   maxAttempts: number;

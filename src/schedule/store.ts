@@ -47,6 +47,17 @@ export function saveSchedules(dataDir: string, entries: ScheduleEntry[]): void {
   renameSync(tmp, path);
 }
 
+export function updateSchedules(
+  dataDir: string,
+  update: (entries: ScheduleEntry[]) => ScheduleEntry[] | undefined,
+): ScheduleEntry[] {
+  const current = loadSchedules(dataDir);
+  const next = update(current);
+  if (next === undefined) return current;
+  saveSchedules(dataDir, next);
+  return next;
+}
+
 export function newScheduleId(): string {
   return `sch_${Date.now().toString(36)}_${randomBytes(3).toString("hex")}`;
 }

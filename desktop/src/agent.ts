@@ -8,13 +8,12 @@ import {
   switchMainModel,
   type Runtime,
   type SessionSetup,
-} from "../core-dist/cli/runtime.js";
+} from "../core-dist/runtime/runtime.js";
 import { toHarnessError } from "../core-dist/core/errors.js";
-import { runAgent, type LoopOptions, type RunEvent, type StopReason } from "../core-dist/core/loop.js";
-import { isWorkMode, withWorkMode, type WorkMode } from "../core-dist/core/modes.js";
-import { runPlanned } from "../core-dist/core/orchestrator.js";
-import { createSubagentRunner } from "../core-dist/core/subagent.js";
+import type { StopReason } from "../core-dist/core/loop.js";
+import { withWorkMode, type WorkMode } from "../core-dist/core/modes.js";
 import type { Message, Usage } from "../core-dist/core/types.js";
+import { runTurn } from "../core-dist/runtime/runner.js";
 import { deriveMessages } from "../core-dist/session/derive.js";
 import { fingerprintConfig } from "../core-dist/session/spec.js";
 import { listSessions, type SessionSummary } from "../core-dist/session/store.js";
@@ -339,6 +338,12 @@ export class AgentService {
     return { ok: true, sessionId: setup.id, title: "", history: [] };
   }
 
+  private syncFromLog(): void {
+    const records = this.session.log.records();
+    this.history = deriveMessages(records).messages;
+    this.turn = records.filter((record) => record.t === "turn/start").length + 1;
+  }
+
   async run(prompt: string): Promise<RunOutcome> {
     if (this.running !== undefined) return { ok: false, message: "a turn is already running" };
     if (this.runtime.config.model === "") {
@@ -346,120 +351,25 @@ export class AgentService {
     }
     const controller = new AbortController();
     this.running = controller;
-
-    const {
-      provider,
-      registry,
-      resolvedModels,
-      subagentTypes,
-      permissions,
-      systemPrompt: baseSystemPrompt,
-      estimator,
-      config,
-      contextWindow,
-    } = this.runtime;
-    const systemPrompt = withWorkMode(baseSystemPrompt, this.workMode);
+    const systemPrompt = withWorkMode(this.runtime.systemPrompt, this.workMode);
 
     try {
-      const loopOptions: LoopOptions = {
-        provider,
-        registry,
-        permissions,
-        model: config.model,
+      const result = await runTurn(prompt, {
+        runtime: this.runtime,
+        session: this.session,
         cwd: this.options.cwd,
-        platform: process.platform,
         signal: controller.signal,
-        maxSteps: config.maxSteps,
-        maxToolCallsPerStep: config.maxToolCallsPerStep,
-        maxOutputChars: config.maxOutputChars,
-        bash: config.tools.bash,
-        retry: config.retry,
-        ...(this.history.length === 0 ? {} : { history: this.history }),
+        version: this.options.version,
+        sessionDirectory: AgentService.directoryFor(this.options),
+        history: this.history,
         turn: this.turn,
-        log: this.session.log,
         systemPrompt,
-        estimator,
-        compaction: config.compaction,
-        hooks: config.hooks,
-        checkpoints: {
-          directory: AgentService.directoryFor(this.options),
-          sessionId: this.session.id,
-          workspace: this.options.cwd,
-          platform: process.platform,
-        },
-        contextWindow,
-        ...(resolvedModels.main.temperature === undefined
-          ? {}
-          : { temperature: resolvedModels.main.temperature }),
-        ...(resolvedModels.main.maxOutputTokens === undefined
-          ? {}
-          : { maxOutputTokens: resolvedModels.main.maxOutputTokens }),
-        reserveOutputTokens: config.reserveOutputTokens,
-        subagentConcurrency: config.subagents.maxConcurrency,
         confirm: (request) => this.askConfirm(request),
-        runSubagent: async (request, call) => {
-          const runner = createSubagentRunner({
-            cwd: this.options.cwd,
-            platform: process.platform,
-            signal: controller.signal,
-            registry,
-            permissions,
-            baseSystemPrompt: systemPrompt,
-            config,
-            resolveModel: (role) => resolvedModels[role],
-            types: subagentTypes,
-            hooks: config.hooks,
-            checkpoints: {
-              directory: AgentService.directoryFor(this.options),
-              sessionId: this.session.id,
-              workspace: this.options.cwd,
-              platform: process.platform,
-            },
-            confirm: (request) => this.askConfirm(request),
-            onEvent: (event) => this.options.send("altiora:event", event),
-            sessionDirectory: AgentService.directoryFor(this.options),
-            parentSessionId: this.session.id,
-            harnessVersion: this.options.version,
-          });
-          const nested = await runner(request, call);
-          return { text: nested.text, isError: nested.isError };
-        },
-        onEvent: (event: RunEvent) => this.options.send("altiora:event", event),
-      };
-
-      const result =
-        config.strategy === "plan-execute"
-          ? await runPlanned(prompt, loopOptions, {
-              planner: config.planner,
-              plannerModel: {
-                provider: resolvedModels.planner.provider,
-                model: resolvedModels.planner.model,
-                contextWindow: resolvedModels.planner.contextWindow,
-                ...(resolvedModels.planner.temperature === undefined
-                  ? {}
-                  : { temperature: resolvedModels.planner.temperature }),
-                ...(resolvedModels.planner.maxOutputTokens === undefined
-                  ? {}
-                  : { maxOutputTokens: resolvedModels.planner.maxOutputTokens }),
-              },
-              executorModel: {
-                provider,
-                model: config.model,
-                contextWindow,
-                ...(resolvedModels.main.temperature === undefined
-                  ? {}
-                  : { temperature: resolvedModels.main.temperature }),
-                ...(resolvedModels.main.maxOutputTokens === undefined
-                  ? {}
-                  : { maxOutputTokens: resolvedModels.main.maxOutputTokens }),
-              },
-              resume: this.resumePlan,
-            })
-          : await runAgent(prompt, loopOptions);
+        resume: this.resumePlan,
+        onEvent: (event) => this.options.send("altiora:event", event),
+      });
       this.resumePlan = false;
-
-      this.history = result.messages;
-      this.turn += 1;
+      this.syncFromLog();
       this.options.send("altiora:run-finished", {
         stopReason: result.stopReason,
         usage: result.usage,
@@ -467,7 +377,7 @@ export class AgentService {
       return { ok: true, stopReason: result.stopReason };
     } catch (error) {
       const failure = toHarnessError(error, "provider");
-      this.history = [...this.history, { role: "user", content: prompt }];
+      this.syncFromLog();
       this.options.send("altiora:run-error", { message: failure.message, code: failure.code });
       return { ok: false, message: failure.message };
     } finally {

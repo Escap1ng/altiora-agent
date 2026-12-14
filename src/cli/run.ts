@@ -2,10 +2,9 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { sessionDirFor } from "../config/paths.ts";
 import { toHarnessError } from "../core/errors.ts";
-import { runAgent, type LoopOptions, type RunEvent } from "../core/loop.ts";
-import { runPlanned } from "../core/orchestrator.ts";
-import { createSubagentRunner } from "../core/subagent.ts";
+import type { RunEvent } from "../core/loop.ts";
 import { fingerprintConfig } from "../session/spec.ts";
+import { runTurn } from "../runtime/runner.ts";
 import { createStreamJsonRenderer, type ResultSummary } from "./render/stream-json.ts";
 import {
   buildRuntime,
@@ -13,7 +12,7 @@ import {
   providerRecordName,
   switchMainModel,
   type SessionSetup,
-} from "./runtime.ts";
+} from "../runtime/runtime.ts";
 
 export interface RunIo {
   cwd: string;
@@ -97,19 +96,7 @@ export async function runCommand(argv: string[], io: RunIo): Promise<number> {
       return 1;
     }
   }
-  const {
-    config,
-    mode,
-    provider,
-    resolvedModels,
-    subagentTypes,
-    registry,
-    permissions,
-    systemPrompt,
-    estimator,
-    contextWindow,
-    contextWindowSource,
-  } = built.runtime;
+  const { config, mode, registry, contextWindow, contextWindowSource } = built.runtime;
   if (values.verbose === true) {
     io.stderr.write(`[context] window=${contextWindow} source=${contextWindowSource}\n`);
   }
@@ -135,37 +122,6 @@ export async function runCommand(argv: string[], io: RunIo): Promise<number> {
   }
 
   const controller = new AbortController();
-  const checkpoints = {
-    directory: sessionDir,
-    sessionId: session.id,
-    workspace: io.cwd,
-    platform: process.platform,
-  };
-
-  const subagentRunner = createSubagentRunner({
-    cwd: io.cwd,
-    platform: process.platform,
-    signal: controller.signal,
-    registry,
-    permissions,
-    baseSystemPrompt: systemPrompt,
-    config,
-    resolveModel: (role) => resolvedModels[role],
-    types: subagentTypes,
-    hooks: config.hooks,
-    checkpoints,
-    onEvent: (event) => emit(event),
-    sessionDirectory: sessionDir,
-    parentSessionId: session.id,
-    harnessVersion: io.version,
-  });
-  const runSubagent = async (
-    request: { type?: string; description: string; prompt: string },
-    call?: { id: string },
-  ): Promise<{ text: string; isError: boolean }> => {
-    const result = await subagentRunner(request, call);
-    return { text: result.text, isError: result.isError };
-  };
 
   const streamJson =
     format === "stream-json"
@@ -216,71 +172,18 @@ export async function runCommand(argv: string[], io: RunIo): Promise<number> {
 
   const usage = { inputTokens: 0, outputTokens: 0 };
 
-  const loopOptions: LoopOptions = {
-    provider,
-    registry,
-    permissions,
-    model: config.model,
-    cwd: io.cwd,
-    platform: process.platform,
-    signal: controller.signal,
-    maxSteps: config.maxSteps,
-    maxToolCallsPerStep: config.maxToolCallsPerStep,
-    maxOutputChars: config.maxOutputChars,
-    bash: config.tools.bash,
-    retry: config.retry,
-    ...(session.history === undefined ? {} : { history: session.history }),
-    turn: session.turn,
-    log: session.log,
-    systemPrompt,
-    estimator,
-    compaction: config.compaction,
-    hooks: config.hooks,
-    checkpoints,
-    contextWindow: contextWindow,
-    ...(resolvedModels.main.temperature === undefined
-      ? {}
-      : { temperature: resolvedModels.main.temperature }),
-    ...(resolvedModels.main.maxOutputTokens === undefined
-      ? {}
-      : { maxOutputTokens: resolvedModels.main.maxOutputTokens }),
-    reserveOutputTokens: config.reserveOutputTokens,
-    summarizer: { provider: resolvedModels.compaction.provider, model: resolvedModels.compaction.model },
-    subagentConcurrency: config.subagents.maxConcurrency,
-    runSubagent,
-    onEvent: emit,
-  };
-
   try {
-    const result =
-      config.strategy === "plan-execute"
-        ? await runPlanned(prompt, loopOptions, {
-            planner: config.planner,
-            plannerModel: {
-              provider: resolvedModels.planner.provider,
-              model: resolvedModels.planner.model,
-              contextWindow: resolvedModels.planner.contextWindow,
-              ...(resolvedModels.planner.temperature === undefined
-                ? {}
-                : { temperature: resolvedModels.planner.temperature }),
-              ...(resolvedModels.planner.maxOutputTokens === undefined
-                ? {}
-                : { maxOutputTokens: resolvedModels.planner.maxOutputTokens }),
-            },
-            executorModel: {
-              provider: resolvedModels.executor.provider,
-              model: resolvedModels.executor.model,
-              contextWindow: resolvedModels.executor.contextWindow,
-              ...(resolvedModels.executor.temperature === undefined
-                ? {}
-                : { temperature: resolvedModels.executor.temperature }),
-              ...(resolvedModels.executor.maxOutputTokens === undefined
-                ? {}
-                : { maxOutputTokens: resolvedModels.executor.maxOutputTokens }),
-            },
-            resume: values.resume !== undefined,
-          })
-        : await runAgent(prompt, loopOptions);
+    const result = await runTurn(prompt, {
+      runtime: built.runtime,
+      session,
+      cwd: io.cwd,
+      signal: controller.signal,
+      version: io.version,
+      sessionDirectory: sessionDir,
+      turn: session.turn,
+      resume: values.resume !== undefined,
+      onEvent: emit,
+    });
 
     usage.inputTokens = result.usage.inputTokens;
     usage.outputTokens = result.usage.outputTokens;

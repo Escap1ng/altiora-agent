@@ -67,6 +67,40 @@ test("scheduler runs a due entry and records the outcome", async () => {
   }
 });
 
+test("scheduler tick preserves entries added while a run is in flight", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "altiora-sched-"));
+  const server = await startMockServer(() => ({
+    chunks: sseChunks([{ choices: [{ delta: { content: "partial" } }] }]),
+    destroy: { afterChunks: 1 },
+  }));
+  try {
+    const due = entry({ cwd: dir, nextRunAt: Date.now() - 1000 });
+    saveSchedules(dir, [due]);
+    const scheduler = new Scheduler({
+      env: {
+        ...process.env,
+        ALTIORA_API_KEY: "test-key",
+        ALTIORA_BASE_URL: server.url,
+        ALTIORA_MODEL: "test-model",
+        ALTIORA_DATA_DIR: dir,
+        ALTIORA_CONTEXT_WINDOW: "128000",
+      },
+      version: "test",
+    });
+    const ticking = scheduler.tick();
+    const added = entry({ name: "added during run" });
+    saveSchedules(dir, [...loadSchedules(dir), added]);
+    await ticking;
+    const loaded = loadSchedules(dir);
+    assert.ok(loaded.some((item) => item.id === added.id));
+    const updated = loaded.find((item) => item.id === due.id);
+    assert.notEqual(updated?.lastStatus, undefined);
+  } finally {
+    await server.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("scheduler skips disabled entries", async () => {
   const dir = mkdtempSync(join(tmpdir(), "altiora-sched-"));
   try {

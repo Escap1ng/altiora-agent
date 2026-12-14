@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { prepareSession } from "../../src/cli/runtime.ts";
+import { prepareSession } from "../../src/runtime/runtime.ts";
 import { runAgent } from "../../src/core/loop.ts";
 import { resolveConfig } from "../../src/config/schema.ts";
 import { openSession } from "../../src/session/log.ts";

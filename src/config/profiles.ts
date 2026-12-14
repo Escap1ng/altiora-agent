@@ -1,5 +1,5 @@
-import { capabilitiesFor } from "../providers/capabilities.ts";
-import { defaultApiKeyEnvFor, defaultBaseUrlFor, requiresApiKey } from "../providers/presets.ts";
+import { capabilitiesFor } from "./capabilities.ts";
+import { defaultApiKeyEnvFor, defaultBaseUrlFor, requiresApiKey } from "./presets.ts";
 import type { Config, ContextWindow, RoutingConfig } from "./schema.ts";
 
 export type ModelRole = "main" | "compaction" | "subagent" | "explore" | "planner" | "executor";

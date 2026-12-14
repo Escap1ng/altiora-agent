@@ -1,4 +1,4 @@
-import { providerKind, type ProviderKind } from "./presets.ts";
+import { providerKind, type ProviderKind } from "../config/presets.ts";
 
 export type ProviderId = ProviderKind;
 

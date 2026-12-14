@@ -1,4 +1,4 @@
-import { streamWithRetry, type RetryPolicy } from "../providers/retry.ts";
+import { streamWithRetry, type RetryPolicy } from "./retry.ts";
 import type { Part, Provider, ProviderRequest, Usage } from "./types.ts";
 
 export interface PendingCall {

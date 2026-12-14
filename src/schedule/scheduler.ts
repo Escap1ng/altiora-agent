@@ -1,13 +1,12 @@
 import { mkdirSync } from "node:fs";
 import { Writable } from "node:stream";
-import { buildRuntime, prepareSession, providerRecordName } from "../cli/runtime.ts";
-import { sessionDirFor, resolveAppPaths } from "../config/paths.ts";
-import { runAgent } from "../core/loop.ts";
-import { createSubagentRunner } from "../core/subagent.ts";
+import { resolveAppPaths, sessionDirFor } from "../config/paths.ts";
 import { toHarnessError } from "../core/errors.ts";
+import { runTurn } from "../runtime/runner.ts";
+import { buildRuntime, prepareSession, providerRecordName } from "../runtime/runtime.ts";
 import { fingerprintConfig } from "../session/spec.ts";
 import { nextRun } from "./cron.ts";
-import { loadSchedules, saveSchedules, type ScheduleEntry } from "./store.ts";
+import { loadSchedules, updateSchedules, type ScheduleEntry } from "./store.ts";
 
 export interface SchedulerOptions {
   env: NodeJS.ProcessEnv;
@@ -34,17 +33,7 @@ export async function runScheduleEntry(entry: ScheduleEntry, options: SchedulerO
     { "permission-mode": "unattended", allow: entry.allow },
   );
   if (!built.ok) return { ok: false, error: "cannot build runtime (missing model or api key?)" };
-  const {
-    config,
-    provider,
-    resolvedModels,
-    subagentTypes,
-    registry,
-    permissions,
-    systemPrompt,
-    estimator,
-    contextWindow,
-  } = built.runtime;
+  const { config, registry } = built.runtime;
 
   const directory = sessionDirFor(entry.cwd, resolveAppPaths(options.env));
   mkdirSync(directory, { recursive: true });
@@ -67,65 +56,14 @@ export async function runScheduleEntry(entry: ScheduleEntry, options: SchedulerO
 
   const controller = new AbortController();
   try {
-    const result = await runAgent(entry.prompt, {
-      provider,
-      registry,
-      permissions,
-      model: config.model,
+    const result = await runTurn(entry.prompt, {
+      runtime: built.runtime,
+      session,
       cwd: entry.cwd,
-      platform: process.platform,
       signal: controller.signal,
-      maxSteps: config.maxSteps,
-      maxToolCallsPerStep: config.maxToolCallsPerStep,
-      maxOutputChars: config.maxOutputChars,
-      bash: config.tools.bash,
-      retry: config.retry,
+      version: options.version,
+      sessionDirectory: directory,
       turn: session.turn,
-      log: session.log,
-      systemPrompt,
-      estimator,
-      compaction: config.compaction,
-      hooks: config.hooks,
-      checkpoints: {
-        directory,
-        sessionId: session.id,
-        workspace: entry.cwd,
-        platform: process.platform,
-      },
-      contextWindow,
-      ...(resolvedModels.main.temperature === undefined
-        ? {}
-        : { temperature: resolvedModels.main.temperature }),
-      ...(resolvedModels.main.maxOutputTokens === undefined
-        ? {}
-        : { maxOutputTokens: resolvedModels.main.maxOutputTokens }),
-      reserveOutputTokens: config.reserveOutputTokens,
-      subagentConcurrency: config.subagents.maxConcurrency,
-      runSubagent: async (request, call) => {
-        const runner = createSubagentRunner({
-          cwd: entry.cwd,
-          platform: process.platform,
-          signal: controller.signal,
-          registry,
-          permissions,
-          baseSystemPrompt: systemPrompt,
-          config,
-          resolveModel: (role) => resolvedModels[role],
-          types: subagentTypes,
-          hooks: config.hooks,
-          checkpoints: {
-            directory,
-            sessionId: session.id,
-            workspace: entry.cwd,
-            platform: process.platform,
-          },
-          sessionDirectory: directory,
-          parentSessionId: session.id,
-          harnessVersion: options.version,
-        });
-        const nested = await runner(request, call);
-        return { text: nested.text, isError: nested.isError };
-      },
     });
     const ok = result.stopReason === "completed";
     return ok ? { ok, sessionId: session.id } : { ok: false, sessionId: session.id, error: result.stopReason };
@@ -179,19 +117,24 @@ export class Scheduler {
 
   async tick(now: number = Date.now()): Promise<void> {
     const entries = this.list();
-    let changed = false;
-    const updated: ScheduleEntry[] = [];
-    for (const entry of entries) {
-      if (!entry.enabled) {
-        updated.push(entry);
-        continue;
-      }
-      const due = entry.nextRunAt !== undefined && entry.nextRunAt <= now;
-      if (due && !this.running.has(entry.id)) {
-        changed = true;
-        const outcome = await this.execute(entry);
-        updated.push(
-          recomputeNext(
+    const due = entries.filter(
+      (entry) =>
+        entry.enabled &&
+        entry.nextRunAt !== undefined &&
+        entry.nextRunAt <= now &&
+        !this.running.has(entry.id),
+    );
+    const outcomes = new Map<string, RunOutcome>();
+    for (const entry of due) {
+      outcomes.set(entry.id, await this.execute(entry));
+    }
+    updateSchedules(this.dataDir, (current) => {
+      let changed = false;
+      const updated = current.map((entry) => {
+        const outcome = outcomes.get(entry.id);
+        if (outcome !== undefined) {
+          changed = true;
+          return recomputeNext(
             {
               ...entry,
               lastRunAt: now,
@@ -200,14 +143,16 @@ export class Scheduler {
               ...(outcome.error === undefined ? {} : { lastError: outcome.error }),
             },
             now,
-          ),
-        );
-      } else {
-        updated.push(entry.nextRunAt === undefined ? recomputeNext(entry, now) : entry);
-        if (entry.nextRunAt === undefined) changed = true;
-      }
-    }
-    if (changed) saveSchedules(this.dataDir, updated);
+          );
+        }
+        if (entry.enabled && entry.nextRunAt === undefined) {
+          changed = true;
+          return recomputeNext(entry, now);
+        }
+        return entry;
+      });
+      return changed ? updated : undefined;
+    });
   }
 
   private async execute(entry: ScheduleEntry): Promise<RunOutcome> {

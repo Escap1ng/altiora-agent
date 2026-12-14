@@ -1,4 +1,4 @@
-import type { RetryPolicy } from "../providers/retry.ts";
+import type { RetryPolicy } from "./retry.ts";
 import type { CompactionConfig } from "../config/schema.ts";
 import { compactMessages, shouldCompact } from "./compaction.ts";
 import { applyMask, maskThresholdTokens, selectMaskCandidates } from "./masking.ts";

@@ -8,7 +8,9 @@
   "author": "Escap1ng",
   "scripts": {
     "prebuild": "npm --prefix .. run build && node scripts/copy-core.mjs",
+    "pretest": "npm run build",
     "build": "tsc -p tsconfig.json",
+    "pretypecheck": "npm --prefix .. run build && node scripts/copy-core.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --test \"test/**/*.test.ts\"",
     "test:ui": "electron scripts/ui-smoke.mjs",

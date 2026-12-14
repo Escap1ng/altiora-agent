@@ -2,7 +2,7 @@ import {
   defaultApiKeyEnvFor,
   providerPreset,
   requiresApiKey,
-} from "../core-dist/providers/presets.js";
+} from "../core-dist/config/presets.js";
 
 export interface ModelConfigInput {
   provider: string;

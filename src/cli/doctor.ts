@@ -5,9 +5,9 @@ import { loadConfig } from "../config/load.ts";
 import { projectConfigFile, resolveAppPaths, sessionDirFor } from "../config/paths.ts";
 import { validateConfig, type Config } from "../config/schema.ts";
 import { ANTHROPIC_VERSION } from "../providers/anthropic.ts";
-import { capabilitiesFor } from "../providers/capabilities.ts";
+import { capabilitiesFor } from "../config/capabilities.ts";
 import { geminiRoot } from "../providers/gemini.ts";
-import { requiresApiKey } from "../providers/presets.ts";
+import { requiresApiKey } from "../config/presets.ts";
 
 export type DoctorStatus = "ok" | "warn" | "error";
 

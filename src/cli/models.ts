@@ -7,7 +7,7 @@ import {
   defaultBaseUrlFor,
   PROVIDER_PRESETS,
   requiresApiKey,
-} from "../providers/presets.ts";
+} from "../config/presets.ts";
 
 export interface ModelsIo {
   cwd: string;

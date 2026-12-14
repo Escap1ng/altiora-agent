@@ -1,6 +1,6 @@
 import type { Provider } from "../core/types.ts";
 import { AnthropicProvider } from "./anthropic.ts";
-import { capabilitiesFor } from "./capabilities.ts";
+import { capabilitiesFor } from "../config/capabilities.ts";
 import { GeminiProvider } from "./gemini.ts";
 import { OpenAiCompatProvider } from "./openai-compat.ts";
 

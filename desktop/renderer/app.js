@@ -1,6 +1,9 @@
 import { STRINGS } from "./i18n.js";
-import { AUTOMATION_TEMPLATES } from "./automation-templates.js";
+import { createCatalog } from "./catalog.js";
 import { closeMenu, isMenuOpen, openMenu } from "./ctx-menu.js";
+import { applyPlanStep, formatDurationLabel, localizeReason, shortId, summarizeInput } from "./logic.js";
+import { initModelSetup } from "./model-setup.js";
+import { initSchedules } from "./schedules.js";
 import { bindCard, hideCard } from "./ws-card.js";
 import { clearSessionsCache, customizeWorkspace, initWorkspaces, renderWorkspaces, upsertWorkspace, workspaceMeta, WS_COLORS, WS_ICONS } from "./workspaces.js";
 
@@ -82,16 +85,6 @@ const infoEl = $("#info");
 const infoTitleEl = $("#info-title");
 const infoBodyEl = $("#info-body");
 const infoCloseEl = $("#info-close");
-const setupEl = $("#model-setup");
-const setupPresetsEl = $("#setup-presets");
-const setupModelEl = $("#setup-model");
-const setupModelOptionsEl = $("#setup-model-options");
-const setupKeyEl = $("#setup-key");
-const setupBaseEl = $("#setup-base");
-const setupHintEl = $("#setup-hint");
-const setupErrorEl = $("#setup-error");
-const setupSaveEl = $("#setup-save");
-const setupCancelEl = $("#setup-cancel");
 const settingsModelEl = $("#settings-model");
 const settingsEl = $("#settings");
 const settingsCloseEl = $("#settings-close");
@@ -121,11 +114,12 @@ let modelChoices = [];
 let modelValue = "";
 let modelProvider = "";
 let modelBaseUrl = "";
-let setupPresetsList = [];
-let setupProvider = "";
 let currentSessionId = "";
 let currentWorkspacePath = "";
 let currentMode = "default";
+let modelSetup;
+let schedules;
+let catalog;
 let pendingConfirm = null;
 let run = null;
 let stepAssistant = null;
@@ -193,8 +187,7 @@ function applyI18n() {
   renderTools();
   renderAgents();
   renderPlanView();
-  if (!schedPaneTplEl.hidden) renderTemplates();
-  if (!schedTplEl.hidden) syncTemplateDialog();
+  schedules?.applyI18n();
   for (const b of thinkBlocks) {
     if (b.details.open && b.text === "") b.label.textContent = t("think.thinking");
     else if (b.details.open) b.label.textContent = t("think.thinkingChars", { n: b.text.length.toLocaleString() });
@@ -1013,9 +1006,7 @@ function renderMarkdown(text, container) {
 
 /* ---------- run timeline ---------- */
 function formatDuration(ms) {
-  const total = Math.max(0, Math.round(ms / 1000));
-  const m = Math.floor(total / 60), s = total % 60;
-  return m > 0 ? t("dur.ms", { m, s }) : t("dur.s", { s });
+  return formatDurationLabel(ms, t);
 }
 function startRun() {
   const root = document.createElement("div"); root.className = "run";
@@ -1076,15 +1067,6 @@ function currentAssistant() {
     answerBlocks.add(stepAssistant);
   }
   return stepAssistant;
-}
-function summarizeInput(input) {
-  if (typeof input === "object" && input !== null) {
-    for (const k of ["path", "command", "pattern", "query", "url"]) {
-      const v = input[k];
-      if (typeof v === "string" && v !== "") return v;
-    }
-  }
-  return "";
 }
 const WRITE_TOOLS = new Set(["write", "edit", "apply_patch"]);
 function addToolRow(name, input) {
@@ -1201,9 +1183,7 @@ function handleEvent(event) {
   }
   if (event.type === "plan-step") {
     if (currentPlan !== null) {
-      for (const step of currentPlan.steps) {
-        if (step.id === event.stepId) step.status = event.status;
-      }
+      currentPlan = applyPlanStep(currentPlan, event.stepId, event.status);
       renderPlanView();
     }
   }
@@ -1230,25 +1210,6 @@ function closeConfirm(approved) {
   void api.respond(req.id, approved);
   addNotice(t(approved ? "notice.allowed" : "notice.denied", { tool: req.tool }), approved ? "" : "error");
 }
-function localizeReason(raw) {
-  if (typeof raw !== "string" || raw === "") return raw;
-  const unattended = "; unattended mode turns ask into deny";
-  const autoRisk = "; auto mode asks for risky operations";
-  let text = raw;
-  let suffix = "";
-  if (text.endsWith(unattended)) { text = text.slice(0, -unattended.length); suffix = "; " + t("reason.unattended"); }
-  else if (text.endsWith(autoRisk)) { text = text.slice(0, -autoRisk.length); suffix = "; " + t("reason.auto"); }
-  let head;
-  if (text === "no matching rule") head = t("reason.noRule");
-  else if (text === "read-only tool") head = t("reason.readOnly");
-  else if (text === "plan mode blocks writes") head = t("reason.planBlocks");
-  else if (text.endsWith(" mode")) head = t("reason.mode", { mode: text.slice(0, -5) });
-  else {
-    const rule = /^(allow|ask|deny) by rule (.+)$/.exec(text);
-    head = rule ? t("reason.byRule", { effect: t(`effect.${rule[1]}`), rule: rule[2] }) : text;
-  }
-  return head + suffix;
-}
 function showConfirm(req) {
   pendingConfirm = req;
   modalTitleEl.textContent = t("allowTool", { tool: req.tool });
@@ -1258,7 +1219,7 @@ function showConfirm(req) {
     for (const r of req.resources) { const li = document.createElement("li"); li.textContent = r; ul.append(li); }
     modalBodyEl.append(ul);
   }
-  const reason = document.createElement("div"); reason.className = "modal-reason"; reason.textContent = localizeReason(req.reason);
+  const reason = document.createElement("div"); reason.className = "modal-reason"; reason.textContent = localizeReason(req.reason, t);
   modalBodyEl.append(reason);
   modalEl.hidden = false; approveEl.focus();
 }
@@ -1271,362 +1232,13 @@ function showInfo(title, lines) {
   for (const l of lines) { const p = document.createElement("p"); p.textContent = l; infoBodyEl.append(p); }
   infoEl.hidden = false; infoCloseEl.focus();
 }
-function renderSetupPresets() {
-  setupPresetsEl.replaceChildren();
-  for (const preset of setupPresetsList) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = `setup-preset${preset.id === setupProvider ? " active" : ""}`;
-    const name = document.createElement("span");
-    name.className = "setup-preset-name";
-    name.textContent = preset.displayName;
-    const meta = document.createElement("span");
-    meta.className = "setup-preset-meta";
-    meta.textContent = preset.requiresApiKey ? preset.apiKeyEnv : t("setup.optionalKey");
-    button.append(name, meta);
-    button.addEventListener("click", () => {
-      setupProvider = preset.id;
-      renderSetupPresets();
-      updateSetupHint();
-    });
-    setupPresetsEl.append(button);
-  }
-}
-function renderSetupModelOptions() {
-  setupModelOptionsEl.replaceChildren();
-  const preset = setupPresetsList.find((entry) => entry.id === setupProvider);
-  const models = preset === undefined || !Array.isArray(preset.models) ? [] : preset.models;
-  const selected = setupModelEl.value.trim();
-  for (const model of models) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = `setup-model-option${selected === model ? " active" : ""}`;
-    button.textContent = model;
-    button.addEventListener("click", () => {
-      setupModelEl.value = model;
-      renderSetupModelOptions();
-    });
-    setupModelOptionsEl.append(button);
-  }
-}
-function updateSetupHint() {
-  const preset = setupPresetsList.find((entry) => entry.id === setupProvider);
-  if (preset === undefined) {
-    setupHintEl.textContent = "";
-    setupModelOptionsEl.replaceChildren();
-    return;
-  }
-  const key = preset.requiresApiKey ? preset.apiKeyEnv : t("setup.optionalKey");
-  setupHintEl.textContent = t("setup.hint", { kind: preset.kind, baseUrl: preset.baseUrl, key });
-  const models = Array.isArray(preset.models) ? preset.models : [];
-  setupModelEl.placeholder = models.length > 0 ? models[0] : t("setup.modelPlaceholder");
-  renderSetupModelOptions();
-}
-async function openModelSetup() {
-  if (busy) { addNotice(t("model.switchBusy"), "warn"); return; }
-  const r = await api.modelPresets();
-  if (r.ok !== true) { addNotice(r.message ?? "cannot load model presets", "error"); return; }
-  setupPresetsList = Array.isArray(r.presets) ? r.presets : [];
-  if (setupPresetsList.length === 0) return;
-  setupProvider = setupPresetsList.some((preset) => preset.id === modelProvider)
-    ? modelProvider
-    : setupPresetsList[0].id;
-  setupModelEl.value = modelValue;
-  setupKeyEl.value = "";
-  const preset = setupPresetsList.find((entry) => entry.id === setupProvider);
-  const presetBase = preset === undefined ? "" : preset.baseUrl.replace(/\/+$/, "");
-  setupBaseEl.value =
-    modelBaseUrl !== "" && modelBaseUrl.replace(/\/+$/, "") !== presetBase ? modelBaseUrl : "";
-  setupErrorEl.textContent = "";
-  renderSetupPresets();
-  updateSetupHint();
-  setupEl.hidden = false;
-  setupModelEl.focus();
-}
-function closeModelSetup() { setupEl.hidden = true; }
-setupCancelEl.addEventListener("click", closeModelSetup);
-setupModelEl.addEventListener("input", renderSetupModelOptions);
-setupEl.addEventListener("click", (e) => { if (e.target === setupEl) closeModelSetup(); });
-settingsModelEl.addEventListener("click", () => { settingsEl.hidden = true; void openModelSetup(); });
-setupSaveEl.addEventListener("click", async () => {
-  setupErrorEl.textContent = "";
-  const model = setupModelEl.value.trim();
-  if (model === "") { setupErrorEl.textContent = t("setup.errModel"); setupModelEl.focus(); return; }
-  setupSaveEl.disabled = true;
-  const r = await api.configureModel({
-    provider: setupProvider,
-    model,
-    baseUrl: setupBaseEl.value.trim(),
-    apiKey: setupKeyEl.value,
-  });
-  setupSaveEl.disabled = false;
-  if (r.ok !== true) { setupErrorEl.textContent = r.message ?? t("setup.failed"); return; }
-  setupNoticeShown = true;
-  closeModelSetup();
-  await refreshState();
-  promptEl.disabled = false;
-  sendEl.disabled = false;
-  addNotice(t("setup.applied", { model: r.state.model }));
-});
-function catalogRow(kind, entry) {
-  const row = document.createElement("div"); row.className = "catalog-row";
-  const head = document.createElement("div"); head.className = "catalog-head";
-  const name = document.createElement("span"); name.className = "catalog-name"; name.textContent = entry.name;
-  const badge = document.createElement("span"); badge.className = "catalog-badge";
-  badge.textContent = kind === "skills"
-    ? t(`catalog.source.${entry.source}`)
-    : t(entry.enabled ? "catalog.connections.enabled" : "catalog.connections.disabled");
-  head.append(name, badge);
-  row.append(head);
-  if (kind === "skills") {
-    const desc = document.createElement("div"); desc.className = "catalog-desc"; desc.textContent = entry.description;
-    row.append(desc);
-  }
-  const meta = document.createElement("div"); meta.className = "catalog-meta";
-  meta.textContent = kind === "skills"
-    ? entry.path
-    : `${entry.command} · ${t("catalog.connections.tools", { n: String(entry.toolCount) })}`;
-  row.append(meta);
-  if (entry.error !== undefined) {
-    const error = document.createElement("div"); error.className = "catalog-error";
-    error.textContent = t("catalog.connections.error", { message: entry.error });
-    row.append(error);
-  }
-  return row;
-}
-async function openCatalog(kind) {
-  const r = await api.catalog();
-  if (r.ok !== true) { addNotice(r.message, "error"); return; }
-  infoTitleEl.textContent = t(kind === "skills" ? "info.skills.title" : "info.connections.title");
-  infoBodyEl.replaceChildren();
-  const entries = kind === "skills" ? r.skills : r.connections;
-  if (entries.length === 0) {
-    const p = document.createElement("p");
-    p.textContent = t(kind === "skills" ? "catalog.skills.empty" : "catalog.connections.empty");
-    infoBodyEl.append(p);
-  } else {
-    const list = document.createElement("div"); list.className = "catalog-list";
-    for (const entry of entries) list.append(catalogRow(kind, entry));
-    infoBodyEl.append(list);
-  }
-  infoEl.hidden = false; infoCloseEl.focus();
+function openCatalog(kind) {
+  return catalog.open(kind);
 }
 infoCloseEl.addEventListener("click", () => { infoEl.hidden = true; });
 infoEl.addEventListener("click", (e) => { if (e.target === infoEl) infoEl.hidden = true; });
 
-/* ---------- schedules ---------- */
-const schedulesEl = $("#schedules");
-const schedListEl = $("#sched-list");
-const schedCloseEl = $("#sched-close");
-const schedAddEl = $("#sched-add");
-const schedNameEl = $("#sched-name");
-const schedCronEl = $("#sched-cron");
-const schedPromptEl = $("#sched-prompt");
-const schedAllowEl = $("#sched-allow");
-const schedTabListEl = $("#sched-tab-list");
-const schedTabTplEl = $("#sched-tab-tpl");
-const schedPaneListEl = $("#sched-pane-list");
-const schedPaneTplEl = $("#sched-pane-tpl");
-const tplGridEl = $("#tpl-grid");
-const schedTplEl = $("#sched-tpl");
-const schedTplNameEl = $("#sched-tpl-name");
-const schedTplDescEl = $("#sched-tpl-desc");
-const schedTplPromptEl = $("#sched-tpl-prompt");
-const schedTplCronEl = $("#sched-tpl-cron");
-const schedTplAllowEl = $("#sched-tpl-allow");
-const schedTplCadenceEl = $("#sched-tpl-cadence");
-const schedTplCwdEl = $("#sched-tpl-cwd");
-const schedTplCloseEl = $("#sched-tpl-close");
-const schedTplCancelEl = $("#sched-tpl-cancel");
-const schedTplCreateEl = $("#sched-tpl-create");
-
-function setSchedulesTab(tab) {
-  const tpl = tab === "templates";
-  schedTabListEl.classList.toggle("active", !tpl);
-  schedTabTplEl.classList.toggle("active", tpl);
-  schedTabListEl.setAttribute("aria-selected", String(!tpl));
-  schedTabTplEl.setAttribute("aria-selected", String(tpl));
-  schedPaneListEl.hidden = tpl;
-  schedPaneTplEl.hidden = !tpl;
-  if (tpl) renderTemplates();
-}
-
-function clockIcon() {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("width", "11");
-  svg.setAttribute("height", "11");
-  svg.setAttribute("viewBox", "0 0 16 16");
-  svg.setAttribute("fill", "none");
-  const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  p.setAttribute("d", "M8 2.6a5.4 5.4 0 100 10.8A5.4 5.4 0 008 2.6z M8 5.2V8l1.9 1.1");
-  p.setAttribute("stroke", "currentColor");
-  p.setAttribute("stroke-width", "1.3");
-  p.setAttribute("stroke-linecap", "round");
-  p.setAttribute("stroke-linejoin", "round");
-  svg.append(p);
-  return svg;
-}
-
-function renderTemplates() {
-  tplGridEl.replaceChildren();
-  for (const tpl of AUTOMATION_TEMPLATES) {
-    const card = document.createElement("div");
-    card.className = "tpl-card";
-    const name = document.createElement("div");
-    name.className = "tpl-card-name";
-    name.textContent = t(`tpl.${tpl.key}.name`);
-    const desc = document.createElement("p");
-    desc.className = "tpl-card-desc";
-    desc.textContent = t(`tpl.${tpl.key}.desc`);
-    const foot = document.createElement("div");
-    foot.className = "tpl-card-foot";
-    const cadence = document.createElement("span");
-    cadence.className = "tpl-cadence";
-    cadence.append(clockIcon(), document.createTextNode(t("tpl.cadencePrefix") + t(`tpl.${tpl.key}.cadence`)));
-    const use = document.createElement("button");
-    use.type = "button";
-    use.className = "tpl-use";
-    use.textContent = t("tpl.use");
-    use.addEventListener("click", () => openTemplateDialog(tpl));
-    foot.append(cadence, use);
-    card.append(name, desc, foot);
-    tplGridEl.append(card);
-  }
-}
-
-let activeTemplate = null;
-function syncTemplateDialog() {
-  if (activeTemplate === null) return;
-  schedTplNameEl.textContent = t(`tpl.${activeTemplate.key}.name`);
-  schedTplDescEl.textContent = t(`tpl.${activeTemplate.key}.desc`);
-  schedTplCadenceEl.textContent = t("tpl.recommended", { cadence: t(`tpl.${activeTemplate.key}.cadence`) });
-  const name = currentWorkspacePath.replace(/[\\/]+$/, "").split(/[\\/]/).pop();
-  schedTplCwdEl.textContent = t("tpl.cwd", { name: name === undefined || name === "" ? t("composer.noWorkspace") : name });
-}
-function openTemplateDialog(tpl) {
-  activeTemplate = tpl;
-  schedTplPromptEl.value = t(`tpl.${tpl.key}.prompt`);
-  schedTplCronEl.value = tpl.cron;
-  schedTplAllowEl.value = tpl.allow.join(", ");
-  syncTemplateDialog();
-  schedTplEl.hidden = false;
-  schedTplCloseEl.focus();
-}
-function closeTemplateDialog() {
-  schedTplEl.hidden = true;
-  activeTemplate = null;
-}
-
-function fmtTime(ms) {
-  return new Date(ms).toLocaleString(lang === "zh" ? "zh-CN" : "en-US");
-}
-async function renderSchedules() {
-  const entries = await api.schedules();
-  schedListEl.replaceChildren();
-  if (!Array.isArray(entries) || entries.length === 0) {
-    const m = document.createElement("div");
-    m.className = "panel-muted";
-    m.textContent = t("sched.empty");
-    schedListEl.append(m);
-    return;
-  }
-  for (const entry of entries) {
-    const row = document.createElement("div");
-    row.className = `sched-row${entry.enabled ? "" : " off"}`;
-    const info = document.createElement("div");
-    info.className = "sched-info";
-    const name = document.createElement("div");
-    name.className = "sched-name";
-    name.textContent = entry.name;
-    const meta = document.createElement("div");
-    meta.className = "sched-meta";
-    const next = entry.nextRunAt ? t("sched.next", { time: fmtTime(entry.nextRunAt) }) : "";
-    const last = entry.lastRunAt ? t("sched.last", { time: fmtTime(entry.lastRunAt), status: entry.lastStatus ?? "" }) : "";
-    meta.textContent = `${entry.cron}  ${next}  ${last}`;
-    info.append(name, meta);
-    const actions = document.createElement("div");
-    actions.className = "sched-actions";
-    const run = document.createElement("button");
-    run.type = "button";
-    run.textContent = t("sched.run");
-    run.addEventListener("click", async () => {
-      run.textContent = t("sched.running");
-      run.disabled = true;
-      await api.runSchedule(entry.id);
-      await renderSchedules();
-    });
-    const toggle = document.createElement("button");
-    toggle.type = "button";
-    toggle.textContent = entry.enabled ? t("sched.disable") : t("sched.enable");
-    toggle.addEventListener("click", async () => {
-      await api.toggleSchedule(entry.id, !entry.enabled);
-      await renderSchedules();
-    });
-    const remove = document.createElement("button");
-    remove.type = "button";
-    remove.textContent = t("sched.remove");
-    remove.addEventListener("click", async () => {
-      await api.removeSchedule(entry.id);
-      await renderSchedules();
-    });
-    actions.append(run, toggle, remove);
-    row.append(info, actions);
-    schedListEl.append(row);
-  }
-}
-$("#nav-schedules").addEventListener("click", () => {
-  setSchedulesTab("list");
-  schedulesEl.hidden = false;
-  void renderSchedules();
-  schedCloseEl.focus();
-});
-schedCloseEl.addEventListener("click", () => { schedulesEl.hidden = true; });
-schedulesEl.addEventListener("click", (e) => { if (e.target === schedulesEl) schedulesEl.hidden = true; });
-schedTabListEl.addEventListener("click", () => setSchedulesTab("list"));
-schedTabTplEl.addEventListener("click", () => setSchedulesTab("templates"));
-schedTplCloseEl.addEventListener("click", closeTemplateDialog);
-schedTplCancelEl.addEventListener("click", closeTemplateDialog);
-schedTplEl.addEventListener("click", (e) => { if (e.target === schedTplEl) closeTemplateDialog(); });
-schedTplCreateEl.addEventListener("click", async () => {
-  if (activeTemplate === null) return;
-  const allow = schedTplAllowEl.value.split(",").map((v) => v.trim()).filter((v) => v !== "");
-  schedTplCreateEl.disabled = true;
-  const result = await api.addSchedule({
-    name: t(`tpl.${activeTemplate.key}.name`),
-    cron: schedTplCronEl.value,
-    prompt: schedTplPromptEl.value,
-    allow,
-  });
-  schedTplCreateEl.disabled = false;
-  if (!result.ok) {
-    addNotice(result.message, "error");
-    return;
-  }
-  closeTemplateDialog();
-  setSchedulesTab("list");
-  await renderSchedules();
-});
-schedAddEl.addEventListener("click", async () => {
-  const allow = schedAllowEl.value.split(",").map((v) => v.trim()).filter((v) => v !== "");
-  const result = await api.addSchedule({
-    name: schedNameEl.value,
-    cron: schedCronEl.value,
-    prompt: schedPromptEl.value,
-    allow,
-  });
-  if (result.ok) {
-    schedNameEl.value = "";
-    schedCronEl.value = "";
-    schedPromptEl.value = "";
-    schedAllowEl.value = "";
-    await renderSchedules();
-  } else {
-    addNotice(result.message, "error");
-  }
-});
-
 /* ---------- sessions ---------- */
-function shortId(id) { return id.length > 12 ? id.slice(0, 12) : id; }
 function sessionRow(s, pinned, homePath = "") {
   const b = document.createElement("div"); b.className = "session-item"; b.tabIndex = 0;
   b.setAttribute("role", "button");
@@ -1875,11 +1487,9 @@ modeChipEl.addEventListener("click", () => {
 /* ---------- work mode ---------- */
 const WORK_MODES = ["main", "research", "modeling"];
 const WORK_MODE_KEY = "altiora.workMode";
-let currentWorkMode = "main";
 const workModeButtons = [...document.querySelectorAll("#work-mode-seg [data-work-mode]")];
 const envWorkModeEl = $("#env-workmode");
 function applyWorkModeUI(mode) {
-  currentWorkMode = mode;
   const label = t(`workMode.${mode}`);
   for (const b of workModeButtons) {
     const on = b.dataset.workMode === mode;
@@ -1985,11 +1595,9 @@ async function refreshState() {
     promptEl.disabled = true; sendEl.disabled = true;
     if (!setupNoticeShown) {
       setupNoticeShown = true;
-      void openModelSetup();
+      void modelSetup.open();
     }
   }
-  envModelEl.title = s.model;
-  envWindowEl.textContent = `${s.contextWindow.toLocaleString()} (${s.contextWindowSource})`;
   envPermissionEl.textContent = t(`mode.${s.permissionMode}`);
   const storedWorkMode = localStorage.getItem(WORK_MODE_KEY);
   const effectiveWorkMode = WORK_MODES.includes(storedWorkMode) && storedWorkMode !== s.workMode ? storedWorkMode : s.workMode;
@@ -2193,6 +1801,7 @@ wsCreateEl.addEventListener("click", async () => {
   await switchToWorkspace(wsDialogFolder);
 });
 
+settingsModelEl.addEventListener("click", () => { settingsEl.hidden = true; void modelSetup.open(); });
 pickWorkspaceEl.addEventListener("click", (e) => { e.stopPropagation(); void pickWorkspace(); });
 async function switchModel(target) {
   const r = await api.setModel(target);
@@ -2219,7 +1828,7 @@ modelChipEl.addEventListener("click", () => {
   items.push({
     label: t("setup.manage"),
     icon: "M8 5.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5z M8 2.2v1.4 M8 12.4v1.4 M2.2 8h1.4 M12.4 8h1.4 M3.9 3.9l1 1 M11.1 11.1l1 1 M12.1 3.9l-1 1 M4.9 11.1l-1 1",
-    onSelect: () => void openModelSetup(),
+    onSelect: () => void modelSetup.open(),
   });
   openMenu(modelChipEl, items, { wide: true });
 });
@@ -2271,11 +1880,11 @@ document.addEventListener("keydown", (e) => {
   }
   if (e.key === "Escape") {
     if (isMenuOpen()) { e.preventDefault(); closeMenu(); return; }
-    if (!setupEl.hidden) { e.preventDefault(); closeModelSetup(); return; }
+    if (modelSetup.isOpen()) { e.preventDefault(); modelSetup.close(); return; }
     if (!deleteConfirmEl.hidden) { e.preventDefault(); closeDeleteConfirm(); return; }
     if (!wsDialogEl.hidden) { e.preventDefault(); closeWsDialog(); return; }
     if (!quickOpenEl.hidden) { e.preventDefault(); closeQuickOpen(); return; }
-    if (!schedTplEl.hidden) { e.preventDefault(); closeTemplateDialog(); return; }
+    if (schedules.isTemplateDialogOpen()) { e.preventDefault(); schedules.closeTemplateDialog(); return; }
   }
   if (!modalEl.hidden) {
     if (e.key === "Escape") { e.preventDefault(); closeConfirm(false); }
@@ -2284,11 +1893,38 @@ document.addEventListener("keydown", (e) => {
   }
   if (!previewEl.hidden && e.key === "Escape") { e.preventDefault(); closePreview(); return; }
   if (!settingsEl.hidden && e.key === "Escape") { e.preventDefault(); settingsEl.hidden = true; return; }
-  if (!schedulesEl.hidden && e.key === "Escape") { e.preventDefault(); schedulesEl.hidden = true; return; }
+  if (schedules.isOpen() && e.key === "Escape") { e.preventDefault(); schedules.close(); return; }
   if (!infoEl.hidden && e.key === "Escape") { e.preventDefault(); infoEl.hidden = true; return; }
   if (shellEl.classList.contains("right-open") && e.key === "Escape") { e.preventDefault(); setRightPanel(false); return; }
 });
 
+modelSetup = initModelSetup({
+  api,
+  t,
+  isBusy: () => busy,
+  currentModel: () => ({ model: modelValue, provider: modelProvider, baseUrl: modelBaseUrl }),
+  notify: (text, kind) => addNotice(text, kind),
+  onApplied: async (state) => {
+    setupNoticeShown = true;
+    await refreshState();
+    promptEl.disabled = false;
+    sendEl.disabled = false;
+    addNotice(t("setup.applied", { model: state.model }));
+  },
+});
+schedules = initSchedules({
+  api,
+  t,
+  locale: () => (lang === "zh" ? "zh-CN" : "en-US"),
+  workspacePath: () => currentWorkspacePath,
+  notify: (text, kind) => addNotice(text, kind),
+});
+catalog = createCatalog(api, t, (text, kind) => addNotice(text, kind), {
+  rootEl: infoEl,
+  titleEl: infoTitleEl,
+  bodyEl: infoBodyEl,
+  closeEl: infoCloseEl,
+});
 initWorkspaces({
   t,
   api,

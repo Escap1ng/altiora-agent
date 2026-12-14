@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { HarnessError } from "../../src/core/errors.ts";
 import type { ProviderEvent } from "../../src/core/types.ts";
 import { OpenAiCompatProvider } from "../../src/providers/openai-compat.ts";
-import { streamWithRetry } from "../../src/providers/retry.ts";
+import { streamWithRetry } from "../../src/core/retry.ts";
 import { sseChunks, startMockServer } from "../mock/openai-server.ts";
 
 const signal = (): AbortSignal => new AbortController().signal;

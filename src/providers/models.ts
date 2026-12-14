@@ -1,5 +1,5 @@
 import { ANTHROPIC_VERSION } from "./anthropic.ts";
-import { capabilitiesFor } from "./capabilities.ts";
+import { capabilitiesFor } from "../config/capabilities.ts";
 import { geminiRoot } from "./gemini.ts";
 
 export interface ModelLimits {

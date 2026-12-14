@@ -4,7 +4,7 @@ import type { CheckpointOptions } from "../session/checkpoints.ts";
 import { runCompactionGate } from "./compaction-gate.ts";
 import { TokenEstimator } from "./tokens.ts";
 import type { PermissionEngine } from "../permissions/engine.ts";
-import type { RetryPolicy } from "../providers/retry.ts";
+import type { RetryPolicy } from "./retry.ts";
 import type { SessionLog } from "../session/log.ts";
 import { inputFingerprint } from "../session/spec.ts";
 import { createLimiter } from "../util/pool.ts";

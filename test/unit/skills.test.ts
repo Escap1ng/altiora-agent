@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
-import { buildRuntime } from "../../src/cli/runtime.ts";
+import { buildRuntime } from "../../src/runtime/runtime.ts";
 import { buildSystemPrompt } from "../../src/core/context.ts";
 import { discoverSkills, skillCatalog } from "../../src/skills/skills.ts";
 import { skillTool } from "../../src/tools/skill.ts";

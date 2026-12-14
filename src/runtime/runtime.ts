@@ -14,7 +14,7 @@ import { createPermissionEngine, type PermissionEngine } from "../permissions/en
 import { parseRuleString } from "../permissions/rules.ts";
 import { cachedProvider } from "../providers/factory.ts";
 import { fetchModelLimits, type ModelLimits } from "../providers/models.ts";
-import { providerKind, requiresApiKey } from "../providers/presets.ts";
+import { providerKind, requiresApiKey } from "../config/presets.ts";
 import { deriveMessages } from "../session/derive.ts";
 import { openSession, sessionPath, type SessionLog } from "../session/log.ts";
 import { parseRecords, type Rec } from "../session/records.ts";

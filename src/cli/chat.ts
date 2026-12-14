@@ -5,10 +5,9 @@ import { sessionDirFor } from "../config/paths.ts";
 
 import { compactMessages, compactionThreshold } from "../core/compaction.ts";
 import { toHarnessError } from "../core/errors.ts";
-import { runAgent, type LoopOptions, type RunEvent } from "../core/loop.ts";
-import { runPlanned } from "../core/orchestrator.ts";
-import { createSubagentRunner } from "../core/subagent.ts";
+import type { RunEvent } from "../core/loop.ts";
 import type { Message } from "../core/types.ts";
+import { runTurn } from "../runtime/runner.ts";
 
 import { rewindSession } from "../session/checkpoints.ts";
 import { deriveMessages } from "../session/derive.ts";
@@ -20,7 +19,7 @@ import {
   providerRecordName,
   switchMainModel,
   type SessionSetup,
-} from "./runtime.ts";
+} from "../runtime/runtime.ts";
 
 export interface ChatIo {
   cwd: string;
@@ -66,17 +65,7 @@ export async function chatCommand(argv: string[], io: ChatIo): Promise<number> {
       return 1;
     }
   }
-  const {
-    config,
-    subagentTypes,
-    registry,
-    permissions,
-    systemPrompt,
-    memory,
-    estimator,
-    contextWindow,
-    contextWindowSource,
-  } = runtime;
+  const { config, registry, memory, estimator, contextWindow, contextWindowSource } = runtime;
   let provider = runtime.provider;
   let resolvedModels = runtime.resolvedModels;
 
@@ -306,103 +295,20 @@ export async function chatCommand(argv: string[], io: ChatIo): Promise<number> {
       }
     };
 
-    const loopOptions: LoopOptions = {
-      provider,
-      registry,
-      permissions,
-      model,
-      cwd: io.cwd,
-      platform: process.platform,
-      signal: controller.signal,
-      maxSteps: config.maxSteps,
-      maxToolCallsPerStep: config.maxToolCallsPerStep,
-      maxOutputChars: config.maxOutputChars,
-      bash: config.tools.bash,
-      retry: config.retry,
-      ...(history.length === 0 ? {} : { history }),
-      turn,
-      log: session.log,
-      systemPrompt,
-      estimator,
-      compaction: config.compaction,
-      hooks: config.hooks,
-      checkpoints: {
-        directory: sessionDirectory,
-        sessionId: session.id,
-        workspace: io.cwd,
-        platform: process.platform,
-      },
-      contextWindow: activeWindow,
-      ...(resolvedModels.main.temperature === undefined
-        ? {}
-        : { temperature: resolvedModels.main.temperature }),
-      ...(resolvedModels.main.maxOutputTokens === undefined
-        ? {}
-        : { maxOutputTokens: resolvedModels.main.maxOutputTokens }),
-      reserveOutputTokens: config.reserveOutputTokens,
-      summarizer: { provider: resolvedModels.compaction.provider, model: resolvedModels.compaction.model },
-      subagentConcurrency: config.subagents.maxConcurrency,
-      confirm,
-      runSubagent: async (request, call) => {
-        const runner = createSubagentRunner({
-          cwd: io.cwd,
-          platform: process.platform,
-          signal: controller.signal,
-          registry,
-          permissions,
-          baseSystemPrompt: systemPrompt,
-          config,
-          resolveModel: (role) => resolvedModels[role],
-          types: subagentTypes,
-          hooks: config.hooks,
-          checkpoints: {
-            directory: sessionDirectory,
-            sessionId: session.id,
-            workspace: io.cwd,
-            platform: process.platform,
-          },
-          confirm,
-          onEvent: emit,
-          sessionDirectory,
-          parentSessionId: session.id,
-          harnessVersion: io.version,
-        });
-        const result = await runner(request, call);
-        return { text: result.text, isError: result.isError };
-      },
-      onEvent: emit,
-    };
-
     try {
-      const result =
-        config.strategy === "plan-execute"
-          ? await runPlanned(input, loopOptions, {
-              planner: config.planner,
-              plannerModel: {
-                provider: resolvedModels.planner.provider,
-                model: resolvedModels.planner.model,
-                contextWindow: resolvedModels.planner.contextWindow,
-                ...(resolvedModels.planner.temperature === undefined
-                  ? {}
-                  : { temperature: resolvedModels.planner.temperature }),
-                ...(resolvedModels.planner.maxOutputTokens === undefined
-                  ? {}
-                  : { maxOutputTokens: resolvedModels.planner.maxOutputTokens }),
-              },
-              executorModel: {
-                provider,
-                model,
-                contextWindow: activeWindow,
-                ...(resolvedModels.main.temperature === undefined
-                  ? {}
-                  : { temperature: resolvedModels.main.temperature }),
-                ...(resolvedModels.main.maxOutputTokens === undefined
-                  ? {}
-                  : { maxOutputTokens: resolvedModels.main.maxOutputTokens }),
-              },
-              resume: resumePlan,
-            })
-          : await runAgent(input, loopOptions);
+      const result = await runTurn(input, {
+        runtime,
+        session,
+        cwd: io.cwd,
+        signal: controller.signal,
+        version: io.version,
+        sessionDirectory,
+        history,
+        turn,
+        confirm,
+        resume: resumePlan,
+        onEvent: emit,
+      });
       resumePlan = false;
       history = result.messages;
       turn += 1;
@@ -413,7 +319,9 @@ export async function chatCommand(argv: string[], io: ChatIo): Promise<number> {
     } catch (error) {
       const failure = toHarnessError(error, "provider");
       io.stderr.write(`${failure.message}\n`);
-      history = [...history, { role: "user", content: input }];
+      const records = session.log.records();
+      history = deriveMessages(records).messages;
+      turn = records.filter((record) => record.t === "turn/start").length + 1;
     } finally {
       active = undefined;
     }
