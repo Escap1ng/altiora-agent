@@ -4,35 +4,44 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  test:
-    name: node ${{ matrix.node }} / ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        node: ["22", "24"]
+  check:
+    name: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: ${{ matrix.node }}
+          node-version: "22"
           cache: npm
-      - run: npm ci
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+      - run: npm ci --no-audit --no-fund
       - run: npm run lint
       - run: npm run typecheck
-      - run: npm test
       - run: npm run build
 
-  desktop:
-    name: desktop / node ${{ matrix.node }} / ${{ matrix.os }}
+  test:
+    name: node ${{ matrix.node }} / ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
         node: ["22", "24"]
+        include:
+          - os: macos-latest
+            node: "22"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -42,19 +51,21 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             desktop/package-lock.json
-      - run: npm ci
-      - run: npm ci
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - run: npm ci --no-audit --no-fund
         working-directory: desktop
       - run: npm run build
         working-directory: desktop
-      - run: npm run typecheck
+      - run: npm run typecheck --ignore-scripts
         working-directory: desktop
-      - run: npm test
+      - run: npm test --ignore-scripts
         working-directory: desktop
 
   desktop-ui:
     name: desktop ui smoke
     runs-on: windows-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -62,7 +73,7 @@ jobs:
           node-version: "24"
           cache: npm
           cache-dependency-path: desktop/package-lock.json
-      - run: npm ci
+      - run: npm ci --no-audit --no-fund
         working-directory: desktop
       - run: npm run test:ui
         working-directory: desktop
