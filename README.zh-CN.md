@@ -321,15 +321,22 @@ cd desktop && npm run typecheck && npm test
 |---|---|
 | `src/cli` | 命令入口与输出渲染器 |
 | `src/core` | agent 循环、上下文组装、压缩、运行事件 |
-| `src/providers` | 模型适配器（先做 OpenAI 兼容） |
+| `src/config` | schema、路径解析、profile、AGENTS.md 发现 |
+| `src/providers` | 模型适配器（OpenAI 兼容、Anthropic、Gemini）与厂商预设 |
 | `src/tools` | 工具定义与执行 |
 | `src/permissions` | 权限规则与工作区归属 |
-| `src/session` | 只追加 JSONL 日志、投影、恢复 |
+| `src/session` | 只追加 JSONL 日志、投影、恢复、检查点 |
 | `src/schedule` | cron 解析、计划存储、无头调度器 |
-| `src/config` | schema、路径解析、AGENTS.md 发现 |
-| `desktop/src` | Electron 主进程、agent 服务、preload 桥 |
-| `desktop/renderer` | 窗口结构、样式、渲染脚本与语言包 |
-| `desktop/scripts` | 核心拷贝与图标生成 |
+| `src/mcp` | 零依赖 MCP stdio 客户端与工具管理 |
+| `src/skills` | Markdown 技能加载器 |
+| `src/hooks` | 工具调用前后 hook 执行器 |
+| `src/runtime` | 运行时组装与共享会话执行器 |
+| `src/util` | glob 与并发池辅助 |
+| `desktop/src` | Electron 主进程、agent 服务与 IPC 处理 |
+| `desktop/renderer` | 窗口结构、样式、渲染模块与语言包 |
+| `desktop/scripts` | 核心拷贝、图标生成、UI 冒烟与截图脚本 |
+| `test` | 单元、端到端测试与 mock 服务夹具 |
+| `scripts` | 构建辅助脚本（`fix-dts.mjs`） |
 | `docs/brand` | README 首图素材 |
 | `docs/screenshots` | README 截图，按界面语言分目录 |
 

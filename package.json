@@ -38,7 +38,7 @@
     "build": "tsc -p tsconfig.build.json",
     "postbuild": "node scripts/fix-dts.mjs",
     "typecheck": "tsc -p tsconfig.json",
-    "lint": "eslint src test desktop/src desktop/renderer desktop/test",
+    "lint": "eslint src test desktop/src desktop/renderer desktop/test scripts desktop/scripts",
     "test": "node --test \"test/**/*.test.ts\""
   },
   "devDependencies": {

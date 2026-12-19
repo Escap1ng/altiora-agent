@@ -1,11 +1,16 @@
 import { STRINGS } from "./i18n.js";
 import { createCatalog } from "./catalog.js";
 import { closeMenu, isMenuOpen, openMenu } from "./ctx-menu.js";
+import { fileIcon, svgPathIcon } from "./icons.js";
 import { applyPlanStep, formatDurationLabel, localizeReason, shortId, summarizeInput } from "./logic.js";
+import { renderMarkdown } from "./markdown.js";
 import { initModelSetup } from "./model-setup.js";
+import { initQuickOpen } from "./quick-open.js";
 import { initSchedules } from "./schedules.js";
+import { initTerminal } from "./terminal.js";
+import { initWorkspaceDialog } from "./workspace-dialog.js";
 import { bindCard, hideCard } from "./ws-card.js";
-import { clearSessionsCache, customizeWorkspace, initWorkspaces, renderWorkspaces, upsertWorkspace, workspaceMeta, WS_COLORS, WS_ICONS } from "./workspaces.js";
+import { clearSessionsCache, initWorkspaces, renderWorkspaces, upsertWorkspace } from "./workspaces.js";
 
 const api = window.altiora;
 const $ = (s) => document.querySelector(s);
@@ -20,13 +25,6 @@ const toggleRightEl = $("#toggle-right");
 const rightbarEl = $("#rightbar");
 const toolsbarEl = $("#toolsbar");
 const paneResizerEl = $("#pane-resizer");
-const terminalEl = $("#terminal");
-const terminalBodyEl = $("#terminal-body");
-const terminalFormEl = $("#terminal-form");
-const terminalInputEl = $("#terminal-input");
-const terminalPathEl = $("#terminal-path");
-const toggleTerminalEl = $("#toggle-terminal");
-const closeTerminalEl = $("#close-terminal");
 const treeEl = $("#tree");
 const resultFilesEl = $("#result-files");
 const planBodyEl = $("#plan-body");
@@ -183,7 +181,7 @@ function applyI18n() {
   for (const tab of themeSegTabs) tab.classList.toggle("active", tab.dataset.themeChoice === theme);
   const font = document.documentElement.dataset.font === "serif" ? "serif" : "sans";
   for (const tab of fontSegTabs) tab.classList.toggle("active", tab.dataset.fontChoice === font);
-  if (!wsDialogEl.hidden) syncWsDialog();
+  wsDialog.sync();
   renderTools();
   renderAgents();
   renderPlanView();
@@ -283,10 +281,6 @@ function setRightPanel(open) {
 /* ---------- tools panel ---------- */
 const toggleToolsEl = $("#toggle-tools");
 const toolsBodyEl = $("#tools-body");
-const quickOpenEl = $("#quick-open");
-const qoInputEl = $("#qo-input");
-const qoListEl = $("#qo-list");
-const qoCloseEl = $("#qo-close");
 const TOOLS_KEY = "altiora.tools";
 const TOOL_ICONS = {
   openFile: "M2 4.5h4l1.5 1.5H14v7H2z M8 7.5v3M6.5 9h3",
@@ -297,7 +291,7 @@ const TOOL_ICONS = {
   connections: "M8 2.4a5.6 5.6 0 100 11.2 5.6 5.6 0 000-11.2z M8 6a2 2 0 100 4 2 2 0 000-4z",
 };
 const TOOLS = [
-  { key: "openFile", kbd: "Ctrl+Alt+E", run: () => void openQuickOpen() },
+  { key: "openFile", kbd: "Ctrl+Alt+E", run: () => void quickOpen.open() },
   { key: "folder", run: () => void api.openFolderAt(currentWorkspacePath) },
   { key: "newTask", kbd: "Ctrl+N", run: () => void doNewSession() },
   { key: "monitor", kbd: "Ctrl+Shift+S", run: () => { setToolsOpen(false); setRightPanel(true); } },
@@ -420,122 +414,10 @@ paneResizerEl.addEventListener("pointerdown", (event) => {
 });
 
 /* ---------- bottom terminal ---------- */
+const terminal = initTerminal({ api, t, getWorkspacePath: () => currentWorkspacePath });
 
-let terminalRunning = false;
-
-function appendTerminal(text, cls) {
-  if (text === "") return;
-  const span = document.createElement("span");
-  if (cls !== undefined) span.className = cls;
-  span.textContent = text;
-  terminalBodyEl.append(span);
-  while (terminalBodyEl.textContent.length > 160000 && terminalBodyEl.firstChild !== null) {
-    terminalBodyEl.firstChild.remove();
-  }
-  terminalBodyEl.scrollTop = terminalBodyEl.scrollHeight;
-}
-
-async function startTerminal() {
-  terminalBodyEl.replaceChildren();
-  terminalRunning = false;
-  const result = await api.terminalStart(currentWorkspacePath === "" ? undefined : currentWorkspacePath);
-  if (result?.ok !== true) {
-    appendTerminal(`${t("terminal.startFailed")}\n`, "terminal-note");
-    terminalInputEl.disabled = true;
-    return;
-  }
-  terminalRunning = true;
-  terminalInputEl.disabled = false;
-  terminalPathEl.textContent = result.cwd;
-  appendTerminal(`${result.shell} - ${result.cwd}\n`, "terminal-note");
-  terminalInputEl.focus();
-}
-
-function setTerminalOpen(open) {
-  terminalEl.hidden = !open;
-  toggleTerminalEl.classList.toggle("active", open);
-  toggleTerminalEl.setAttribute("aria-expanded", String(open));
-  const key = open ? "terminal.hide" : "terminal.show";
-  toggleTerminalEl.title = t(key);
-  toggleTerminalEl.setAttribute("aria-label", t(key));
-  if (!open) return;
-  if (!terminalRunning) void startTerminal();
-  else terminalInputEl.focus();
-}
-
-api.onTerminalData((chunk) => appendTerminal(chunk));
-api.onTerminalExit((code) => {
-  terminalRunning = false;
-  terminalInputEl.disabled = true;
-  appendTerminal(`\n[${t("terminal.exited")}${typeof code === "number" ? ` (${code})` : ""}]\n`, "terminal-note");
-});
-toggleTerminalEl.addEventListener("click", () => setTerminalOpen(terminalEl.hidden));
-closeTerminalEl.addEventListener("click", () => setTerminalOpen(false));
-terminalFormEl.addEventListener("submit", (event) => {
-  event.preventDefault();
-  if (!terminalRunning) return;
-  const line = terminalInputEl.value;
-  if (line.trim() === "") return;
-  appendTerminal(`PS> ${line}\n`, "terminal-echo");
-  terminalInputEl.value = "";
-  void api.terminalInput(line);
-});
-terminalInputEl.addEventListener("keydown", (event) => {
-  if (event.key === "Enter") {
-    event.preventDefault();
-    terminalFormEl.requestSubmit();
-  }
-});
-
-let qoFiles = [];
-async function openQuickOpen() {
-  quickOpenEl.hidden = false;
-  qoInputEl.value = "";
-  qoListEl.replaceChildren();
-  qoInputEl.focus();
-  qoFiles = [];
-  const skip = new Set(["node_modules", ".git", "dist", "core-dist", ".tmp-shot"]);
-  const queue = [""];
-  while (queue.length > 0 && qoFiles.length < 400) {
-    const dir = queue.shift();
-    const r = await api.listDir(dir);
-    if (!r.ok) continue;
-    for (const e of r.entries) {
-      if (e.type === "dir") {
-        if (!skip.has(e.name)) queue.push(e.path);
-      } else {
-        qoFiles.push(e.path);
-      }
-      if (qoFiles.length >= 400) break;
-    }
-  }
-  renderQoList();
-}
-function renderQoList() {
-  const f = qoInputEl.value.trim().toLowerCase();
-  const hits = qoFiles.filter((p) => p.toLowerCase().includes(f)).slice(0, 80);
-  qoListEl.replaceChildren();
-  if (hits.length === 0) {
-    const n = document.createElement("div");
-    n.className = "qo-empty";
-    n.textContent = t("tools.qoEmpty");
-    qoListEl.append(n);
-    return;
-  }
-  for (const p of hits) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "qo-row";
-    b.textContent = p;
-    b.title = p;
-    b.addEventListener("click", () => { quickOpenEl.hidden = true; void openPreview(p); });
-    qoListEl.append(b);
-  }
-}
-function closeQuickOpen() { quickOpenEl.hidden = true; }
-qoCloseEl.addEventListener("click", closeQuickOpen);
-quickOpenEl.addEventListener("click", (e) => { if (e.target === quickOpenEl) closeQuickOpen(); });
-qoInputEl.addEventListener("input", renderQoList);
+/* ---------- quick open ---------- */
+const quickOpen = initQuickOpen({ api, t, onPick: (path) => openPreview(path) });
 
 setSidebar(localStorage.getItem(SIDEBAR_KEY) !== "collapsed");
 if (localStorage.getItem(RIGHT_KEY) === "open") setRightPanel(true);
@@ -639,38 +521,6 @@ filesToggleEl.addEventListener("click", () => {
   filesToggleEl.setAttribute("aria-expanded", String(!c));
 });
 openFolderEl.addEventListener("click", () => void api.openFolder(""));
-
-/* ---------- file type icons ---------- */
-const EXT_COLORS = {
-  png: "#38bdf8", jpg: "#38bdf8", jpeg: "#38bdf8", gif: "#38bdf8", webp: "#38bdf8", svg: "#38bdf8",
-  md: "#8b5cf6", markdown: "#8b5cf6",
-  ts: "#3178c6", js: "#eab308", mjs: "#eab308", cjs: "#eab308", tsx: "#3178c6", jsx: "#eab308",
-  json: "#f59e0b", css: "#2f6bff", html: "#f97316",
-  py: "#22c55e", rs: "#f97316", go: "#06b6d4",
-};
-function svgPathIcon(d) {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("width", "15");
-  svg.setAttribute("height", "15");
-  svg.setAttribute("viewBox", "0 0 16 16");
-  svg.setAttribute("fill", "none");
-  const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  p.setAttribute("d", d);
-  p.setAttribute("stroke", "currentColor");
-  p.setAttribute("stroke-width", "1.3");
-  p.setAttribute("stroke-linecap", "round");
-  p.setAttribute("stroke-linejoin", "round");
-  svg.append(p);
-  return svg;
-}
-function fileIcon(name) {
-  const ext = (name.split(".").pop() ?? "").toLowerCase();
-  const ico = document.createElement("span");
-  ico.className = "file-ico";
-  ico.style.color = EXT_COLORS[ext] ?? "#9aa0a6";
-  ico.append(svgPathIcon("M4.2 2.6h4.6l3 3v7.8H4.2zM8.6 2.6v3h3"));
-  return ico;
-}
 
 /* ---------- result files ---------- */
 function addResultFile(path) {
@@ -955,53 +805,6 @@ function addUser(text) {
 function addNotice(text, kind = "") {
   const n = document.createElement("div"); n.className = `notice ${kind}`.trim();
   n.textContent = text; n.title = text; stream().append(n); scrollDown();
-}
-
-/* ---------- markdown ---------- */
-function inlineMarkdown(text, parent) {
-  const pattern = /(`[^`]+`)|(\*\*[^*]+\*\*)|(\*[^*]+\*)|(\[[^\]]+\]\([^)]+\))/g;
-  let last = 0;
-  for (const m of text.matchAll(pattern)) {
-    if (m.index > last) parent.append(document.createTextNode(text.slice(last, m.index)));
-    const tk = m[0];
-    if (tk.startsWith("`")) { const c = document.createElement("code"); c.textContent = tk.slice(1, -1); parent.append(c); }
-    else if (tk.startsWith("**")) { const s = document.createElement("strong"); s.textContent = tk.slice(2, -2); parent.append(s); }
-    else if (tk.startsWith("*")) { const s = document.createElement("em"); s.textContent = tk.slice(1, -1); parent.append(s); }
-    else { const a = document.createElement("a"); a.textContent = tk.slice(1, tk.indexOf("]")); a.title = tk.slice(tk.indexOf("(") + 1, -1); parent.append(a); }
-    last = m.index + tk.length;
-  }
-  if (last < text.length) parent.append(document.createTextNode(text.slice(last)));
-}
-function renderMarkdown(text, container) {
-  container.replaceChildren();
-  const lines = text.split("\n");
-  let para = [], list = null, code = null;
-  const flushP = () => { if (para.length) { const p = document.createElement("p"); inlineMarkdown(para.join(" "), p); container.append(p); para = []; } };
-  const flushL = () => { if (list) container.append(list); list = null; };
-  for (const line of lines) {
-    if (code !== null) {
-      if (line.startsWith("```")) code = null;
-      else code.textContent += `${line}\n`;
-      continue;
-    }
-    if (line.startsWith("```")) {
-      flushP(); flushL();
-      const pre = document.createElement("pre"); const inner = document.createElement("code");
-      pre.append(inner); container.append(pre); code = inner; continue;
-    }
-    const h = /^(#{1,3})\s+(.*)$/.exec(line);
-    if (h) { flushP(); flushL(); const el = document.createElement(`h${h[1].length}`); inlineMarkdown(h[2], el); container.append(el); continue; }
-    const b = /^\s*[-*]\s+(.*)$/.exec(line);
-    const n = /^\s*\d+[.)]\s+(.*)$/.exec(line);
-    if (b || n) {
-      flushP();
-      if (list === null || list.tagName !== (b ? "UL" : "OL")) { flushL(); list = document.createElement(b ? "ul" : "ol"); }
-      const li = document.createElement("li"); inlineMarkdown((b ?? n)[1], li); list.append(li); continue;
-    }
-    if (line.trim() === "") { flushP(); flushL(); continue; }
-    flushL(); para.push(line);
-  }
-  flushP(); flushL();
 }
 
 /* ---------- run timeline ---------- */
@@ -1673,7 +1476,7 @@ async function afterWorkspaceSwitch() {
   if (shellEl.classList.contains("right-open")) await loadTree();
 }
 async function pickWorkspace() {
-  openWsDialog(null);
+  wsDialog.open(null);
 }
 async function switchToWorkspace(path) {
   if (busy) return;
@@ -1690,115 +1493,11 @@ async function newInWorkspace(path) {
   await doNewSession();
 }
 /* ---------- workspace dialog ---------- */
-const wsDialogEl = $("#ws-dialog");
-const wsDialogTitleEl = $("#ws-dialog-title");
-const wsFolderZoneEl = $("#ws-folder-zone");
-const wsFolderTextEl = $("#ws-folder-text");
-const wsNameEl = $("#ws-name");
-const wsIconGridEl = $("#ws-icon-grid");
-const wsColorGridEl = $("#ws-color-grid");
-const wsCreateEl = $("#ws-create");
-const wsCancelEl = $("#ws-cancel");
-const wsCloseEl = $("#ws-close");
-let wsDialogPath = null;
-let wsDialogFolder = "";
-let wsDialogIcon = 0;
-let wsDialogColor = 0;
-
-function renderWsPickers() {
-  wsIconGridEl.replaceChildren();
-  WS_ICONS.forEach((d, i) => {
-    const tile = document.createElement("button");
-    tile.type = "button";
-    tile.className = "ws-icon-tile" + (i === wsDialogIcon ? " selected" : "");
-    tile.setAttribute("aria-label", `${t("wsDialog.icon")} ${i + 1}`);
-    tile.setAttribute("aria-pressed", String(i === wsDialogIcon));
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("width", "15");
-    svg.setAttribute("height", "15");
-    svg.setAttribute("viewBox", "0 0 16 16");
-    svg.setAttribute("fill", "none");
-    const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    p.setAttribute("d", d);
-    p.setAttribute("stroke", "currentColor");
-    p.setAttribute("stroke-width", "1.3");
-    p.setAttribute("stroke-linecap", "round");
-    p.setAttribute("stroke-linejoin", "round");
-    svg.append(p);
-    tile.append(svg);
-    tile.addEventListener("click", () => { wsDialogIcon = i; renderWsPickers(); });
-    wsIconGridEl.append(tile);
-  });
-  wsColorGridEl.replaceChildren();
-  WS_COLORS.forEach((c, i) => {
-    const tile = document.createElement("button");
-    tile.type = "button";
-    tile.className = "ws-color-tile" + (i === wsDialogColor ? " selected" : "");
-    tile.setAttribute("aria-label", `${t("wsDialog.color")} ${i + 1}`);
-    tile.setAttribute("aria-pressed", String(i === wsDialogColor));
-    const dot = document.createElement("span");
-    dot.className = "ws-color-dot";
-    dot.style.background = c;
-    tile.append(dot);
-    tile.addEventListener("click", () => { wsDialogColor = i; renderWsPickers(); });
-    wsColorGridEl.append(tile);
-  });
-}
-function syncWsDialog() {
-  const editing = wsDialogPath !== null;
-  wsDialogTitleEl.textContent = t(editing ? "wsDialog.editTitle" : "wsDialog.title");
-  wsFolderZoneEl.classList.toggle("filled", wsDialogFolder !== "");
-  wsFolderTextEl.textContent = wsDialogFolder === "" ? t("wsDialog.folderPick") : wsDialogFolder;
-  wsCreateEl.textContent = t(editing ? "wsDialog.save" : "wsDialog.create");
-  wsCreateEl.disabled = wsDialogFolder === "";
-}
-function openWsDialog(path) {
-  wsDialogPath = path;
-  if (path === null) {
-    wsDialogFolder = "";
-    wsDialogIcon = 0;
-    wsDialogColor = 0;
-    wsNameEl.value = "";
-  } else {
-    const meta = workspaceMeta(path);
-    wsDialogFolder = path;
-    wsDialogIcon = meta.icon;
-    wsDialogColor = meta.color;
-    wsNameEl.value = meta.name;
-  }
-  renderWsPickers();
-  syncWsDialog();
-  wsDialogEl.hidden = false;
-  (path === null ? wsFolderZoneEl : wsNameEl).focus();
-}
-function closeWsDialog() { wsDialogEl.hidden = true; }
-wsCancelEl.addEventListener("click", closeWsDialog);
-wsCloseEl.addEventListener("click", closeWsDialog);
-wsDialogEl.addEventListener("click", (e) => { if (e.target === wsDialogEl) closeWsDialog(); });
-wsFolderZoneEl.addEventListener("click", async () => {
-  if (wsDialogPath !== null) return;
-  const r = await api.pickFolder();
-  if (r.canceled === true || r.ok !== true) return;
-  wsDialogFolder = r.path;
-  if (wsNameEl.value.trim() === "") {
-    wsNameEl.value = r.path.replace(/\\/g, "/").split("/").filter(Boolean).pop() ?? r.path;
-  }
-  syncWsDialog();
-  wsNameEl.focus();
-});
-wsCreateEl.addEventListener("click", async () => {
-  const name = wsNameEl.value.trim();
-  const meta = { icon: wsDialogIcon, color: wsDialogColor, ...(name === "" ? {} : { name }) };
-  if (wsDialogPath !== null) {
-    customizeWorkspace(wsDialogPath, meta);
-    closeWsDialog();
-    await refreshSessions();
-    return;
-  }
-  if (wsDialogFolder === "") return;
-  upsertWorkspace(wsDialogFolder, meta);
-  closeWsDialog();
-  await switchToWorkspace(wsDialogFolder);
+const wsDialog = initWorkspaceDialog({
+  api,
+  t,
+  switchToWorkspace: (path) => switchToWorkspace(path),
+  refreshSessions: () => refreshSessions(),
 });
 
 settingsModelEl.addEventListener("click", () => { settingsEl.hidden = true; void modelSetup.open(); });
@@ -1870,20 +1569,20 @@ document.addEventListener("keydown", (e) => {
   }
   if (e.ctrlKey && e.shiftKey && key === "j") {
     e.preventDefault();
-    setTerminalOpen(terminalEl.hidden);
+    terminal.toggle();
     return;
   }
   if (e.ctrlKey && e.altKey && key === "e") {
     e.preventDefault();
-    void openQuickOpen();
+    void quickOpen.open();
     return;
   }
   if (e.key === "Escape") {
     if (isMenuOpen()) { e.preventDefault(); closeMenu(); return; }
     if (modelSetup.isOpen()) { e.preventDefault(); modelSetup.close(); return; }
     if (!deleteConfirmEl.hidden) { e.preventDefault(); closeDeleteConfirm(); return; }
-    if (!wsDialogEl.hidden) { e.preventDefault(); closeWsDialog(); return; }
-    if (!quickOpenEl.hidden) { e.preventDefault(); closeQuickOpen(); return; }
+    if (wsDialog.isOpen()) { e.preventDefault(); wsDialog.close(); return; }
+    if (quickOpen.isOpen()) { e.preventDefault(); quickOpen.close(); return; }
     if (schedules.isTemplateDialogOpen()) { e.preventDefault(); schedules.closeTemplateDialog(); return; }
   }
   if (!modalEl.hidden) {
@@ -1934,7 +1633,7 @@ initWorkspaces({
   isSessionPinned: (id) => pinnedIds().has(id),
   switchTo: switchToWorkspace,
   newInWorkspace,
-  openWsDialog,
+  openWsDialog: (path) => wsDialog.open(path),
   refresh: refreshSessions,
   openMenu,
   bindCard,

@@ -1,20 +1,10 @@
 # Altiora project plan
 
-Updated: 2026-11-27 (third revision; second 2026-11-14). This document records the verified project state, the kernel design optimizations, the expanded roadmap (M9-M13) and the desktop frontend redesign. It replaces the roadmap table formerly kept only in the README.
+Updated: 2026-12-19 (structure pass; content reflects the 2026-12-07 revision). This document records the verified project state, the implementation log, the kernel design optimizations, the expanded roadmap (M9-M13) and the desktop frontend redesign. It replaces the roadmap table formerly kept only in the README.
 
-### Implemented in the 2026-12-07 revision (MA-MD, shipped in 0.4.0)
+## 1. Verified state
 
-Kernel: two-layer context recovery (`src/core/masking.ts`, `compaction-gate.ts`) masks old successful read-only tool outputs at 0.6 of the window before falling back to LLM summaries, records `context/mask` in the JSONL log for exact replay, and adds a read-only `grep_history` tool over session and sidecar logs. Summaries rebuild their input from the unmasked log and accept a previous summary.
-
-Model routing and subagents: `models`/`routing` config resolves main, compaction, subagent, explore, planner and executor profiles (`src/config/profiles.ts`); `src/core/subagent.ts` replaces the four duplicated runners with typed `general`/`explore` agents, sidecar logs and a shared checkpoint root; task calls run through `src/util/pool.ts` up to `subagents.maxConcurrency`, with `subagent-start/event/end` events.
-
-Planner-executor: opt-in `strategy: "plan-execute"` (CLI `--strategy`) plans with the planner model, executes steps with the executor model, persists `plan` records, revises on reported deviation and falls back to direct mode when planning output is unusable.
-
-Desktop: `nav-rail | session-pane | main | task-monitor` layout; pane with pinned session groups; task monitor (environment, subagents, plan, outputs) on Ctrl+Shift+S with one-way exclusion; default serif 17px body with a sans option in settings; fullscreen retracts rail and pane with edge hover reveal. `desktop/scripts/ui-smoke.mjs` asserts layout, tokens, shortcuts, font stacks and fullscreen retraction and runs in CI.
-
-Verification on 2026-12-07: root `npm test` 317/317, desktop 5/5, `npm run lint`, `npm run typecheck`, `npm run build` and `npm run test:ui` pass locally on Windows.
-
-## 0. Verified state (2026-11-27)
+### Current (2026-11-27)
 
 All checks were run locally on Windows with Node v24.18.1; CI runs the same gates on ubuntu, macOS and Windows.
 
@@ -29,7 +19,7 @@ All checks were run locally on Windows with Node v24.18.1; CI runs the same gate
 
 M0-M10 shipped through 0.3.0. 0.4.0 adds M11 checkpointing, the MA-MD optimization pass, M12 provider and model selection, the model setup card and four permission modes; M13 desktop parity is partially shipped.
 
-## 1. Verified state (2026-08-30, historical)
+### Historical (2026-08-30)
 
 All checks below were run locally on Windows with Node v24.18.1.
 
@@ -49,7 +39,7 @@ Milestones M0-M8 are implemented: agent loop, tools, permission engine, JSONL se
 
 M9 has a head start: the `mcpServers` config schema, cross-layer merge and validation are implemented and tested (`src/config/schema.ts`, `test/unit/config.test.ts`). No MCP runtime exists yet.
 
-### Findings
+### Findings (2026-08-30)
 
 1. **AGENTS.md status is stale.** It says "M6 complete ... all planned milestones are shipped", contradicting the README and the code (M7/M8 shipped, M9-M11 open). Must be corrected before it misleads contributors or agents.
 2. **Version jump.** Current version is 0.1.0, but the old roadmap targeted M9 at 0.3.0 with no purpose for 0.2.0. Renumbered: M9 -> 0.2.0, M10 -> 0.3.0, M11 -> 0.4.0.
@@ -58,33 +48,21 @@ M9 has a head start: the `mcpServers` config schema, cross-layer merge and valid
 5. **Installer unsigned.** Known limit; code signing needs a certificate decision and budget, so it stays a backlog item with an explicit trigger.
 6. **M10 was overloaded.** "Harness spec and library, skills, hooks, doctor, pointer-based compaction, input fingerprints" bundled six loosely related items in one milestone. Split into 10a (observability + skills) and 10b (spec, hooks, fingerprints), with pointer-based compaction deferred behind a measured need.
 
-### Implemented in the 2026-11-14 revision
+## 2. Implementation log
 
-- Session titles are derived from the first non-empty `turn/start` input line (`sessionTitle` in `src/session/store.ts`), exposed on `SessionSummary`, shown by `altiora sessions list` and used by the desktop sidebar. The log stays the only source of truth; no new write path. Covered by `test/unit/store.test.ts`.
-- Desktop renderer rebuilt in the Qianwen-app visual language (section 5): activity timeline with collapsible thinking and tool rows, live run timer, task panel fed by `todo_write`, project-scoped session sidebar, pill composer with model and permission chips, light/dark themes. No IPC channel added or removed; the preload bridge is unchanged.
-- Verification: root gates and desktop tests pass, including a new assertion that session titles reach the desktop data contract. Automated in-renderer UI checks were attempted (CDP page sessions, preload-injected driver, GPU/sandbox/occlusion variants) but this execution environment never runs renderer JavaScript; visual verification therefore requires one manual run of `cd desktop && npm run start` on an interactive desktop. `scripts/ui-smoke.mjs` keeps the mock-provider harness for that purpose.
-- Second-pass detail work (same day), driven by the Qianwen reference screenshots: the right panel is a docked progress column (per user constraint it must NOT float) with collapsible Plan / Working files / Skills & connections cards; opening it auto-collapses the left sidebar and closing restores it, and the main content reflows rather than being overlaid; result files are collected from write/edit/apply_patch calls only after the tool result succeeds (live and on replay) with type-colored icons and a folder-open action; the sidebar gained a real Default/Plan/Auto segmented control backed by a new runtime `PermissionEngine.setMode` and `altiora:set-mode` IPC, plus a collapsible project group. Esc prioritizes the approval modal over the panel. History replay rebuilds the plan, result files and used-tool chips.
-- Localization (2026-11-15): the desktop UI defaults to Simplified Chinese with English kept as a switch inside a new Settings dialog (sidebar gear), alongside the theme choice; `renderer/i18n.js` holds 106 keys per locale, static markup uses data-i18n attributes and dynamic strings go through `t()`, language persists in localStorage and re-renders live (sessions, tree, timeline labels). CLI output stays English by repo convention (lowercase specific errors); localizing it is deferred.
-- Schedules module (2026-11-15): zero-dependency cron parser (`src/schedule/cron.ts`, 5-field, ranges/lists/steps, dom/dow OR semantics), JSON store (`schedules.json` in the data dir, atomic writes), and a `Scheduler` that runs due entries headless under the unattended policy with per-entry allow rules, recording last status/session and recomputing nextRunAt. CLI: `altiora schedule list|add|remove|enable|disable|run-now|watch`. Desktop: sidebar "Schedules" entry opens a manager modal (add/enable/disable/run-now/delete) backed by new IPC channels; the scheduler starts with the app and stops on quit. Covered by cron/store/scheduler unit tests (149 root tests total).
-- Home hero (2026-11-15): the empty state is a centered bilingual welcome slogan ("Altiora，你的工作助理" / "Altiora, your work assistant") with the composer centered beneath it and suggestion chips below; on first send the composer sinks to the bottom via a FLIP transform while the timeline takes over. The cluttered top-left was simplified by removing the sidebar permission segmented control (permission stays on the composer chip) and tightening brand/nav spacing. Verified offscreen via PrintWindow without stealing focus.
-- Visual polish and rebrand (2026-11-16): the app mark is now a charcoal rounded square with a white twin-peak glyph (Altiora = "higher"), generated by `desktop/scripts/make-icons.py` and reused in the sidebar and home hero; installer art regenerated. Hover states unified on a softer `--hover` tone, keyboard focus rings and selection color added, layered shadows, composer focus glow, send-button press feedback, online-dot halo, and a global reduced-motion override. History replay now resolves each tool row's real name and input from the matching `tool_use` record instead of a literal "tool" label. Verified light/dark, home, timeline, panel, approval and preview via CDP-driven screenshots; README screenshots retaken.
+### 2026-12-07 — MA-MD optimization and desktop layout (shipped in 0.4.0)
 
-### Implemented in the 2026-11-27 revision (CLI 0.3.0)
+Kernel: two-layer context recovery (`src/core/masking.ts`, `compaction-gate.ts`) masks old successful read-only tool outputs at 0.6 of the window before falling back to LLM summaries, records `context/mask` in the JSONL log for exact replay, and adds a read-only `grep_history` tool over session and sidecar logs. Summaries rebuild their input from the unmasked log and accept a previous summary.
 
-- Kernel hardening: aborts are checked between tool calls and before execution; the rest of a batch is settled with `not executed: run aborted` tool results and `turn/end` records `aborted` instead of failing. CLI exit code 130 and a `json`/`stream-json` `aborted` subtype. Compaction now re-arms within a turn when the context regrows after a summary, and disables itself for the turn when summarization fails or does not reduce tokens (`src/core/compaction-gate.ts`).
-- Harness spec and fingerprints (M10b): `session/start` records `toolNames` and a canonical config fingerprint, fork headers carry the current spec, and `turn/start` records a sha256 input fingerprint (`src/session/spec.ts`). Tests cover resume, fork and replay stability.
-- Hooks (M10b): `hooks[]` in trusted config with `pre_tool_use`/`post_tool_use`, optional `matcher`, argument-array commands and per-hook `timeoutMs`. Hooks run inside `runTool` after the permission decision, are skipped for denied calls, log `hook` records, and never block or alter the call (`src/hooks/runner.ts`). Wired through CLI run/chat/schedule and the desktop agent and subagents.
-- Doctor and skills (M10a): `altiora doctor` checks node, config and project-config trust, api key, provider `/models`, workspace and session storage with `--output-format json` (`src/cli/doctor.ts`). Markdown skills load from the user config `skills` directory and `.altiora/skills`, project overrides user, frontmatter or filename/first-line names, `@import` expansion under the AGENTS.md containment rules, a 20k cap, a system-prompt catalog and an on-demand read-only `skill` tool (`src/skills/skills.ts`, `src/tools/skill.ts`). E2e asserts the catalog reaches the model context.
-- Verification: 253 root tests, 5 desktop tests, lint/typecheck/build green; doctor smoke run and clean-directory `npx` install smoke for 0.3.0.
+Model routing and subagents: `models`/`routing` config resolves main, compaction, subagent, explore, planner and executor profiles (`src/config/profiles.ts`); `src/core/subagent.ts` replaces the four duplicated runners with typed `general`/`explore` agents, sidecar logs and a shared checkpoint root; task calls run through `src/util/pool.ts` up to `subagents.maxConcurrency`, with `subagent-start/event/end` events.
 
-### Shipped in CLI 0.4.0 (M11 checkpoints)
+Planner-executor: opt-in `strategy: "plan-execute"` (CLI `--strategy`) plans with the planner model, executes steps with the executor model, persists `plan` records, revises on reported deviation and falls back to direct mode when planning output is unusable.
 
-- Checkpoints use the resources tools already declare. Before a mutating call, every declared path that is absolute and inside the workspace is copied into `<sessionDir>/<id>.checkpoints/<seq>/` with a manifest; absent paths are recorded as `existed: false` so rewind deletes them. Non-path declarations (the `bash` command string) still write a manifest and a `checkpoint` record but carry no files. Storage is capped at 50 checkpoints per session, pruned oldest-first, and never leaves the session directory (`src/session/checkpoints.ts`).
-- `altiora sessions rewind <id> [--to <seq>] [--json]` and chat `/rewind [seq]` restore the manifest, remove files the call created, truncate the log before that call's `tool/call` record, and drop the target and later checkpoints. A resumed session therefore sees the restored files and history.
-- A snapshot failure (for example an unwritable checkpoint directory) fails the call before execution instead of running un-undoable work.
-- Verification: unit tests cover restore, deletion, outside-workspace declarations, prune order, log truncation, missing checkpoints and snapshot failure; a runTool integration test checks the `checkpoint` record and file restore; an e2e run performs write, bash and write again, then three rewinds (bash checkpoint included) and asserts the final log has no tool records. 263 root tests and 5 desktop tests pass with lint, typecheck and build green.
+Desktop: `nav-rail | session-pane | main | task-monitor` layout; pane with pinned session groups; task monitor (environment, subagents, plan, outputs) on Ctrl+Shift+S with one-way exclusion; default serif 17px body with a sans option in settings; fullscreen retracts rail and pane with edge hover reveal. `desktop/scripts/ui-smoke.mjs` asserts layout, tokens, shortcuts, font stacks and fullscreen retraction and runs in CI.
 
-### Shipped in CLI 0.4.0 (M12 providers and model selection)
+Verification on 2026-12-07: root `npm test` 317/317, desktop 5/5, `npm run lint`, `npm run typecheck`, `npm run build` and `npm run test:ui` pass locally on Windows.
+
+### Shipped in CLI 0.4.0 — M12 providers and model selection
 
 - Providers: a capability table (`src/providers/capabilities.ts`), a provider factory with per-endpoint caching (`factory.ts`), a native Anthropic Messages adapter (`anthropic.ts`) and a native Gemini GenerateContent adapter (`gemini.ts`) that streams `thought` text as reasoning, preserves `thoughtSignature` on text and function-call parts across turns, and maps `functionResponse` results by call id and name. Streaming text, tool_use/tool_result mapping, `input_json_delta` assembly, usage mapping (input plus cache reads), HTTP and stream-error mapping. The OpenAI-compatible wire format stays the default.
 - Vendor presets (`presets.ts`): `openai`, `anthropic`, `gemini` plus OpenAI-compatible `deepseek`, `qwen`, `kimi`, `zhipu`, `minimax`, `mimo`, `xai`, `opencode`, `opencode-go` and `openrouter`. A preset supplies the default `baseUrl` and `apiKeyEnv` for the top-level provider and for profiles that set it; explicit values win. `altiora models --presets` lists them.
@@ -93,11 +71,37 @@ M9 has a head start: the `mcpServers` config schema, cross-layer merge and valid
 - Per-model `temperature` and `maxOutputTokens` now reach provider requests for the main loop, subagents and the planner/executor handles.
 - Documented vendor ids (December 2026): OpenAI `gpt-6.2-astra`/`gpt-6.2-sol`; Claude Fable 5.2 (`claude-fable-5-2`) and Opus/Sonnet/Haiku 5.5 (1M context, 128K output); DeepSeek `deepseek-flash` and `deepseek-v4-pro` (1M context, up to 384K output); Gemini 4 `gemini-4-neon`/`argon`/`carbon`/`hydrogen`; Qwen `qwen4-max` and `qwen4-35b-a3b`; Kimi `kimi-k3.1-pro`; Zhipu `glm-5.4`; MiniMax `MiniMax-M4`; MiMo `mimo-v2.6-pro`; xAI `grok-4.7`. Each preset carries a few candidates for the desktop model card; `--live` is the source of truth.
 
-## 2. Roadmap
+### Shipped in CLI 0.4.0 — M11 checkpoints
+
+- Checkpoints use the resources tools already declare. Before a mutating call, every declared path that is absolute and inside the workspace is copied into `<sessionDir>/<id>.checkpoints/<seq>/` with a manifest; absent paths are recorded as `existed: false` so rewind deletes them. Non-path declarations (the `bash` command string) still write a manifest and a `checkpoint` record but carry no files. Storage is capped at 50 checkpoints per session, pruned oldest-first, and never leaves the session directory (`src/session/checkpoints.ts`).
+- `altiora sessions rewind <id> [--to <seq>] [--json]` and chat `/rewind [seq]` restore the manifest, remove files the call created, truncate the log before that call's `tool/call` record, and drop the target and later checkpoints. A resumed session therefore sees the restored files and history.
+- A snapshot failure (for example an unwritable checkpoint directory) fails the call before execution instead of running un-undoable work.
+- Verification: unit tests cover restore, deletion, outside-workspace declarations, prune order, log truncation, missing checkpoints and snapshot failure; a runTool integration test checks the `checkpoint` record and file restore; an e2e run performs write, bash and write again, then three rewinds (bash checkpoint included) and asserts the final log has no tool records. 263 root tests and 5 desktop tests pass with lint, typecheck and build green.
+
+### 2026-11-27 — CLI 0.3.0 hardening, spec, hooks, doctor and skills
+
+- Kernel hardening: aborts are checked between tool calls and before execution; the rest of a batch is settled with `not executed: run aborted` tool results and `turn/end` records `aborted` instead of failing. CLI exit code 130 and a `json`/`stream-json` `aborted` subtype. Compaction now re-arms within a turn when the context regrows after a summary, and disables itself for the turn when summarization fails or does not reduce tokens (`src/core/compaction-gate.ts`).
+- Harness spec and fingerprints (M10b): `session/start` records `toolNames` and a canonical config fingerprint, fork headers carry the current spec, and `turn/start` records a sha256 input fingerprint (`src/session/spec.ts`). Tests cover resume, fork and replay stability.
+- Hooks (M10b): `hooks[]` in trusted config with `pre_tool_use`/`post_tool_use`, optional `matcher`, argument-array commands and per-hook `timeoutMs`. Hooks run inside `runTool` after the permission decision, are skipped for denied calls, log `hook` records, and never block or alter the call (`src/hooks/runner.ts`). Wired through CLI run/chat/schedule and the desktop agent and subagents.
+- Doctor and skills (M10a): `altiora doctor` checks node, config and project-config trust, api key, provider `/models`, workspace and session storage with `--output-format json` (`src/cli/doctor.ts`). Markdown skills load from the user config `skills` directory and `.altiora/skills`, project overrides user, frontmatter or filename/first-line names, `@import` expansion under the AGENTS.md containment rules, a 20k cap, a system-prompt catalog and an on-demand read-only `skill` tool (`src/skills/skills.ts`, `src/tools/skill.ts`). E2e asserts the catalog reaches the model context.
+- Verification: 253 root tests, 5 desktop tests, lint/typecheck/build green; doctor smoke run and clean-directory `npx` install smoke for 0.3.0.
+
+### 2026-11-14 — session titles and desktop rebuild
+
+- Session titles are derived from the first non-empty `turn/start` input line (`sessionTitle` in `src/session/store.ts`), exposed on `SessionSummary`, shown by `altiora sessions list` and used by the desktop sidebar. The log stays the only source of truth; no new write path. Covered by `test/unit/store.test.ts`.
+- Desktop renderer rebuilt in the Qianwen-app visual language (section 6): activity timeline with collapsible thinking and tool rows, live run timer, task panel fed by `todo_write`, project-scoped session sidebar, pill composer with model and permission chips, light/dark themes. No IPC channel added or removed; the preload bridge is unchanged.
+- Verification: root gates and desktop tests pass, including a new assertion that session titles reach the desktop data contract. Automated in-renderer UI checks were attempted (CDP page sessions, preload-injected driver, GPU/sandbox/occlusion variants) but this execution environment never runs renderer JavaScript; visual verification therefore requires one manual run of `cd desktop && npm run start` on an interactive desktop. `desktop/scripts/ui-smoke.mjs` keeps the mock-provider harness for that purpose.
+- Second-pass detail work (same day), driven by the Qianwen reference screenshots: the right panel is a docked progress column (per user constraint it must NOT float) with collapsible Plan / Working files / Skills & connections cards; opening it auto-collapses the left sidebar and closing restores it, and the main content reflows rather than being overlaid; result files are collected from write/edit/apply_patch calls only after the tool result succeeds (live and on replay) with type-colored icons and a folder-open action; the sidebar gained a real Default/Plan/Auto segmented control backed by a new runtime `PermissionEngine.setMode` and `altiora:set-mode` IPC, plus a collapsible project group. Esc prioritizes the approval modal over the panel. History replay rebuilds the plan, result files and used-tool chips.
+- Localization (2026-11-15): the desktop UI defaults to Simplified Chinese with English kept as a switch inside a new Settings dialog (sidebar gear), alongside the theme choice; `renderer/i18n.js` holds 106 keys per locale, static markup uses data-i18n attributes and dynamic strings go through `t()`, language persists in localStorage and re-renders live (sessions, tree, timeline labels). CLI output stays English by repo convention (lowercase specific errors); localizing it is deferred.
+- Schedules module (2026-11-15): zero-dependency cron parser (`src/schedule/cron.ts`, 5-field, ranges/lists/steps, dom/dow OR semantics), JSON store (`schedules.json` in the data dir, atomic writes), and a `Scheduler` that runs due entries headless under the unattended policy with per-entry allow rules, recording last status/session and recomputing nextRunAt. CLI: `altiora schedule list|add|remove|enable|disable|run-now|watch`. Desktop: sidebar "Schedules" entry opens a manager modal (add/enable/disable/run-now/delete) backed by new IPC channels; the scheduler starts with the app and stops on quit. Covered by cron/store/scheduler unit tests (149 root tests total).
+- Home hero (2026-11-15): the empty state is a centered bilingual welcome slogan ("Altiora，你的工作助理" / "Altiora, your work assistant") with the composer centered beneath it and suggestion chips below; on first send the composer sinks to the bottom via a FLIP transform while the timeline takes over. The cluttered top-left was simplified by removing the sidebar permission segmented control (permission stays on the composer chip) and tightening brand/nav spacing. Verified offscreen via PrintWindow without stealing focus.
+- Visual polish and rebrand (2026-11-16): the app mark is now a charcoal rounded square with a white twin-peak glyph (Altiora = "higher"), generated by `desktop/scripts/make-icons.py` and reused in the sidebar and home hero; installer art regenerated. Hover states unified on a softer `--hover` tone, keyboard focus rings and selection color added, layered shadows, composer focus glow, send-button press feedback, online-dot halo, and a global reduced-motion override. History replay now resolves each tool row's real name and input from the matching `tool_use` record instead of a literal "tool" label. Verified light/dark, home, timeline, panel, approval and preview via CDP-driven screenshots; README screenshots retaken.
+
+## 3. Roadmap
 
 Order stays MCP -> harness introspection -> checkpointing, but each milestone is smaller, has explicit acceptance criteria, and 10b depends on 10a rather than on all of M10.
 
-### M9 - MCP stdio client (CLI 0.2.0)
+### M9 - MCP stdio client (shipped in CLI 0.2.0)
 
 Scope:
 
@@ -151,7 +155,7 @@ Acceptance criteria: e2e covers write/edit/apply_patch/bash-declared resources, 
 
 Scope:
 
-- Native Anthropic adapter behind the same `Provider` interface; capability matrix from section 3 drives reasoning and tool-call handling. Gemini stays deferred until a concrete need.
+- Native Anthropic adapter behind the same `Provider` interface; capability matrix from section 4 drives reasoning and tool-call handling. Gemini stays deferred until a concrete need.
 - `altiora models` lists provider models with context windows; `/model` in chat and a model chip in the desktop composer switch models mid-session and re-discover limits.
 - Per-model defaults (temperature, max output) resolved from config with CLI/env overrides.
 
@@ -177,7 +181,7 @@ Shipped in 0.4.0: session rename/pin/delete/search and workspace switching; the 
 - **Installer code signing**: when a certificate budget is approved; until then the SmartScreen warning stays documented.
 - **Browser UI, OS sandboxes, LSP, agent teams**: remain non-goals.
 
-## 3. Kernel design optimization
+## 4. Kernel design optimization
 
 Invariants (never traded away):
 
@@ -195,14 +199,14 @@ Optimizations, ordered by payoff:
 5. **Checkpoint resource declarations (M11).** Tools declare mutated resources once; the same declaration feeds permission patterns, checkpoint snapshots and the approval dialog, removing three parallel lists.
 6. **Runtime as a library (M10b).** `buildRuntime`/`runAgent` become the documented embedding surface; the desktop service is the reference consumer and must not grow private core forks.
 
-## 4. Cross-cutting work (before or alongside M9)
+## 5. Cross-cutting work (before or alongside M9)
 
 1. Fix the stale status section in AGENTS.md (done 2026-11-14: now reflects M0-M8 shipped and M9-M13 next).
 2. Add root `npm run build`, desktop typecheck and desktop tests to CI; keep the OS/Node matrix (done 2026-11-14: root build step plus a desktop job with its own npm ci/build/typecheck/test).
 3. Tag the existing 0.1.0 release commit `v0.1.0`; tag every future release per RELEASING.md.
 4. Keep the zero-runtime-dependency rule: MCP client, skills and hooks must not add runtime deps without removing more code than they add.
 
-## 5. Desktop frontend design (Qianwen-app language)
+## 6. Desktop frontend design (Qianwen-app language)
 
 Reference: the Qianwen desktop app screenshot supplied by the user (2026-11-14). The redesign borrows its layout grammar and restraint, not its brand: a quiet warm-gray canvas, one narrow sidebar, a centered reading column, and a floating pill composer.
 
@@ -239,7 +243,7 @@ Behavioral guarantees:
 - Approval modal, preview modal, keyboard map (Ctrl+B sidebar, Ctrl+Shift+B files, Esc/Enter in modal) and localStorage persistence are preserved.
 - The empty state shows the brand mark, a one-line prompt and three suggestion chips that fill the composer (real prompts, not placeholders).
 
-## 6. Release checklist (per milestone)
+## 7. Release checklist (per milestone)
 
 1. All local gates green, including desktop.
 2. Version bump in `package.json` (and desktop when its behavior changes).

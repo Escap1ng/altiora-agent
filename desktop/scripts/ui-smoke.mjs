@@ -733,7 +733,6 @@ function fail(message) {
 }
 
 void app.whenReady().then(async () => {
-  const shot = process.env.ALTIORA_UI_SHOT !== undefined;
   const window = new BrowserWindow({
     width: 1320,
     height: 820,

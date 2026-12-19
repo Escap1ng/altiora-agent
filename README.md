@@ -319,15 +319,22 @@ cd desktop && npm run typecheck && npm test
 |---|---|
 | `src/cli` | command entry points and output renderers |
 | `src/core` | agent loop, context assembly, compaction, run events |
-| `src/providers` | model adapters (OpenAI-compatible first) |
+| `src/config` | schema, path resolution, profiles, AGENTS.md discovery |
+| `src/providers` | model adapters (OpenAI-compatible, Anthropic, Gemini) and vendor presets |
 | `src/tools` | tool definitions and execution |
 | `src/permissions` | permission rules and workspace containment |
-| `src/session` | append-only JSONL log, projection, resume |
+| `src/session` | append-only JSONL log, projection, resume, checkpoints |
 | `src/schedule` | cron parsing, schedule store, headless scheduler |
-| `src/config` | schema, path resolution, AGENTS.md discovery |
-| `desktop/src` | Electron main process, agent service, preload bridge |
-| `desktop/renderer` | window markup, styles, renderer script and i18n strings |
-| `desktop/scripts` | core copy and icon generation |
+| `src/mcp` | zero-dependency MCP stdio client and tool manager |
+| `src/skills` | Markdown skill loader |
+| `src/hooks` | pre/post tool-use hook runner |
+| `src/runtime` | runtime assembly and shared session runner |
+| `src/util` | glob and concurrency pool helpers |
+| `desktop/src` | Electron main process, agent service and IPC handlers |
+| `desktop/renderer` | window markup, styles, renderer modules and i18n strings |
+| `desktop/scripts` | core copy, icon generation, UI smoke and screenshot scripts |
+| `test` | unit, e2e and mock server fixtures |
+| `scripts` | build helpers (`fix-dts.mjs`) |
 | `docs/brand` | README hero artwork |
 | `docs/screenshots` | README screenshots, per UI language |
 

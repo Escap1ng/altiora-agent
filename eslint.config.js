@@ -12,6 +12,24 @@ export default tseslint.config(
     },
   },
   {
+    files: ["scripts/**/*.mjs", "desktop/scripts/**/*.mjs"],
+    languageOptions: {
+      ecmaVersion: "latest",
+      sourceType: "module",
+      globals: {
+        process: "readonly",
+        console: "readonly",
+        setTimeout: "readonly",
+        clearTimeout: "readonly",
+        setInterval: "readonly",
+        clearInterval: "readonly",
+        URL: "readonly",
+        fetch: "readonly",
+        WebSocket: "readonly",
+      },
+    },
+  },
+  {
     files: ["desktop/renderer/**/*.js"],
     languageOptions: {
       ecmaVersion: "latest",
