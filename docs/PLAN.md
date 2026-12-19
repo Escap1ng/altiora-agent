@@ -1,10 +1,23 @@
 # Altiora project plan
 
-Updated: 2026-12-19 (structure pass; content reflects the 2026-12-07 revision). This document records the verified project state, the implementation log, the kernel design optimizations, the expanded roadmap (M9-M13) and the desktop frontend redesign. It replaces the roadmap table formerly kept only in the README.
+Updated: 2026-12-19 (0.4.1 release; content reflects the 2026-12-07 feature revision). This document records the verified project state, the implementation log, the kernel design optimizations, the expanded roadmap (M9-M13) and the desktop frontend redesign. It replaces the roadmap table formerly kept only in the README.
 
 ## 1. Verified state
 
-### Current (2026-11-27)
+### Current (2026-12-19)
+
+0.4.1 is a maintenance release on top of 0.4.0 with no feature changes: runtime, IPC and renderer module splits, the desktop containment backslash fix, the CI consolidation and the structure pass.
+
+| Check | Result |
+|---|---|
+| `npm test` (root, unit + e2e) | 364/364 pass |
+| Desktop `npm test` | 44/44 pass |
+| `npm run lint`, `npm run typecheck`, `npm run build` | pass |
+| Desktop typecheck and `npm run test:ui` | pass |
+| `altiora-agent` on npm | 0.4.0 (0.4.1 not yet published) |
+| Git tag | `v0.4.0` latest (`v0.4.1` not yet tagged) |
+
+### 2026-11-27
 
 All checks were run locally on Windows with Node v24.18.1; CI runs the same gates on ubuntu, macOS and Windows.
 
@@ -49,6 +62,14 @@ M9 has a head start: the `mcpServers` config schema, cross-layer merge and valid
 6. **M10 was overloaded.** "Harness spec and library, skills, hooks, doctor, pointer-based compaction, input fingerprints" bundled six loosely related items in one milestone. Split into 10a (observability + skills) and 10b (spec, hooks, fingerprints), with pointer-based compaction deferred behind a measured need.
 
 ## 2. Implementation log
+
+### 2026-12-19 — 0.4.1 maintenance release
+
+- Runtime and desktop layout: retry and provider metadata moved out of the core/provider boundaries, a shared runtime assembly layer (`src/runtime/runner.ts`) serves the CLI, desktop and scheduler, history is derived from the session log, and desktop IPC handlers and renderer features are split into modules with stronger path containment.
+- Desktop containment fix: workspace containment normalizes backslash separators before the containment check.
+- CI: one portable test matrix (ubuntu/windows on Node 22 and 24, macOS on Node 22, plus the UI smoke job) and `realpath`-based temp-dir assertions.
+- Structure pass: `desktop/renderer/app.js` split into `markdown.js`, `icons.js`, `terminal.js`, `workspace-dialog.js` and `quick-open.js`; lint covers `scripts/` and `desktop/scripts/`; the superseded root `scripts/ui-smoke.mjs` is removed; README layout tables and this document are reorganized.
+- Verification: root `npm test` 364/364, desktop `npm test` 44/44, lint, typecheck, build, desktop typecheck and `npm run test:ui` pass locally on Windows.
 
 ### 2026-12-07 — MA-MD optimization and desktop layout (shipped in 0.4.0)
 

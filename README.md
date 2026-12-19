@@ -73,7 +73,7 @@ The log is the only source of truth. Model context is rebuilt from it every turn
 
 ## Status
 
-Current release: **0.4.0** on GitHub (npm still serves 0.2.0). 0.4.0 ships M11 checkpointing, the M12 provider and model work, the MA-MD optimization pass, the model setup card, four permission modes and the main M13 desktop panels. M13 is still in progress (remaining: usage view, density setting, keyboard map documentation, desktop tests for rename/pin/delete and workspace switch).
+Current release: **0.4.1** on GitHub (npm serves 0.4.0). 0.4.1 is a maintenance release: desktop IPC handlers and renderer features are split into modules, the CLI, desktop and scheduler share one session runner, desktop workspace containment normalizes backslash separators, and CI runs a single portable matrix. M13 is still in progress (remaining: usage view, density setting, keyboard map documentation, desktop tests for rename/pin/delete and workspace switch).
 
 Shipped:
 
@@ -95,7 +95,7 @@ Known limits:
 
 - The installer is unsigned, so SmartScreen warns on first run.
 - Checkpointing only restores files that mutating tools declare inside the workspace; shell side effects of `bash` and changes made by hooks are not undone. Checkpoints are capped at 50 per session, oldest first, and live under the session directory.
-- `altiora-agent@0.4.0` is tagged on GitHub but not yet published to npm; 0.2.0 remains the latest npm package.
+- `altiora-agent@0.4.1` is tagged on GitHub but not yet published to npm; 0.4.0 remains the latest npm package.
 - The MCP client is tools-only: resources, prompts, sampling and HTTP/SSE transports are out of scope.
 - Native adapters cover OpenAI-compatible, Anthropic Messages and Gemini GenerateContent; Vertex AI, Bedrock and other cloud-specific auth schemes are not implemented. The Gemini adapter is text-and-tools only and does not expose thinking budgets or media generation.
 - The desktop app targets Windows today, and there is no browser UI.
