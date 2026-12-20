@@ -1,24 +1,26 @@
+import { menuDots, pinMark, svgPathIcon } from "./icons.js";
+
 const WS_KEY = "altiora.workspaces";
 const WS_PINS_KEY = "altiora.wsPins";
 const IS_WINDOWS = navigator.userAgent.includes("Windows");
 const MAX_ENTRIES = 30;
 
 export const WS_ICONS = [
-  "M1.8 4.6h4.1l1.4 1.5h6.9v7.3H1.8z",
+  "M1.8 3.6h4.1l1.4 1.5h6.9v7.3H1.8z",
   "M2.5 3.5h11v8h-11z M6 13.5h4 M8 11.5v2",
   "M5.5 5L2.5 8l3 3 M10.5 5l3 3-3 3",
   "M6.5 2h3 M7.5 2v4l-4 6.5a1.4 1.4 0 001.2 2h6.6a1.4 1.4 0 001.2-2L8.5 6V2",
   "M3 2.5h4a2 2 0 012 2v9a2 2 0 00-2-2H3z M13 2.5H9a2 2 0 00-2 2v9a2 2 0 012-2h4z",
-  "M8 2.5a4 4 0 014 4v3l1.5 2.5H2.5L4 9.5v-3a4 4 0 014-4z M6.5 14a1.5 1.5 0 003 0",
+  "M8 2a4 4 0 014 4v3l1.5 2.5H2.5L4 9v-3a4 4 0 014-4z M6.5 13.5a1.5 1.5 0 003 0",
   "M8 2.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11z M2.5 8h11 M8 2.5c2 2.2 2 8.8 0 11 M8 2.5c-2 2.2-2 8.8 0 11",
   "M8 2l5.5 3v6L8 14l-5.5-3V5z M8 8l5.5-3 M8 8L2.5 5 M8 8v6",
   "M3 13.5V9 M6.5 13.5V5.5 M10 13.5V8 M13.5 13.5V3.5",
-  "M3 13l.8-3 7-7 2.2 2.2-7 7z M10.8 3.8l1.4-1.4 2.2 2.2-1.4 1.4",
-  "M3.5 4h8v5a4 4 0 01-8 0z M11.5 5h1.5a1.8 1.8 0 010 3.6h-1.5 M5 14h6",
+  "M2.5 13l.8-3 7-7 2.2 2.2-7 7z M10.3 3.8l1.4-1.4 2.2 2.2-1.4 1.4",
+  "M2.5 3h8v5a4 4 0 01-8 0z M10.5 4h1.5a1.8 1.8 0 010 3.6h-1.5 M4 13h6",
   "M8 5.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5z M8 2v1.5 M8 12.5V14 M2 8h1.5 M12.5 8H14 M3.8 3.8l1 1 M11.2 11.2l1 1 M12.2 3.8l-1 1 M4.8 11.2l-1 1",
   "M8 13.5S2.5 10 2.5 6.2A2.7 2.7 0 018 4.6a2.7 2.7 0 015.5 1.6C13.5 10 8 13.5 8 13.5z",
   "M8 2l1.8 4 4.4.5-3.3 3 1 4.4L8 11.4l-3.9 2.3 1-4.4-3.3-3 4.4-.5z",
-  "M13 9.5A5.5 5.5 0 016.5 3 5.5 5.5 0 1013 9.5z",
+  "M13.5 9A5.5 5.5 0 016.9 2.5 5.5 5.5 0 1013.5 9z",
   "M9 2L4 9h3.5L7 14l5-7H8.5z",
 ];
 
@@ -281,7 +283,7 @@ function workspaceRow(e, group, isCurrent) {
   newBtn.className = "row-action ws-new";
   newBtn.title = deps.t("workspace.newTask");
   newBtn.setAttribute("aria-label", newBtn.title);
-  newBtn.textContent = "+";
+  newBtn.append(svgPathIcon("M8 3v10M3 8h10"));
   newBtn.addEventListener("click", (ev) => {
     ev.stopPropagation();
     void deps.newInWorkspace(e.path);
@@ -291,7 +293,7 @@ function workspaceRow(e, group, isCurrent) {
   menuBtn.className = "row-action ws-menu";
   menuBtn.title = deps.t("menu");
   menuBtn.setAttribute("aria-label", menuBtn.title);
-  menuBtn.textContent = "…";
+  menuBtn.append(menuDots());
   menuBtn.addEventListener("click", (ev) => {
     ev.stopPropagation();
     openWorkspaceMenu(menuBtn, e, isCurrent);
@@ -301,7 +303,7 @@ function workspaceRow(e, group, isCurrent) {
   if (pinned) {
     const mark = document.createElement("span");
     mark.className = "session-pin";
-    mark.textContent = "●";
+    mark.append(pinMark(true));
     b.append(mark);
   }
 

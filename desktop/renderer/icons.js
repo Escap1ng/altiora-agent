@@ -22,6 +22,61 @@ export function svgPathIcon(d) {
   return svg;
 }
 
+export function menuDots() {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("width", "16");
+  svg.setAttribute("height", "16");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("aria-hidden", "true");
+  for (const cx of ["3.5", "8", "12.5"]) {
+    const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    dot.setAttribute("cx", cx);
+    dot.setAttribute("cy", "8");
+    dot.setAttribute("r", "1.15");
+    dot.setAttribute("fill", "currentColor");
+    svg.append(dot);
+  }
+  return svg;
+}
+
+export function pinMark(filled) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("width", "9");
+  svg.setAttribute("height", "9");
+  svg.setAttribute("viewBox", "0 0 10 10");
+  svg.setAttribute("aria-hidden", "true");
+  const c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+  c.setAttribute("cx", "5");
+  c.setAttribute("cy", "5");
+  c.setAttribute("r", filled ? "3.4" : "3.1");
+  if (filled) {
+    c.setAttribute("fill", "currentColor");
+  } else {
+    c.setAttribute("fill", "none");
+    c.setAttribute("stroke", "currentColor");
+    c.setAttribute("stroke-width", "1.3");
+  }
+  svg.append(c);
+  return svg;
+}
+
+export function chevronSvg(direction = "down", size = 10) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("width", String(size));
+  svg.setAttribute("height", String(size));
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("aria-hidden", "true");
+  const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  p.setAttribute("d", direction === "right" ? "M6 4l4 4-4 4" : "M4 6l4 4 4-4");
+  p.setAttribute("stroke", "currentColor");
+  p.setAttribute("stroke-width", "1.6");
+  p.setAttribute("stroke-linecap", "round");
+  p.setAttribute("stroke-linejoin", "round");
+  svg.append(p);
+  return svg;
+}
+
 export function fileIcon(name) {
   const ext = (name.split(".").pop() ?? "").toLowerCase();
   const ico = document.createElement("span");

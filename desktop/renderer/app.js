@@ -1,7 +1,7 @@
 import { STRINGS } from "./i18n.js";
 import { createCatalog } from "./catalog.js";
 import { closeMenu, isMenuOpen, openMenu } from "./ctx-menu.js";
-import { fileIcon, svgPathIcon } from "./icons.js";
+import { chevronSvg, fileIcon, menuDots, svgPathIcon } from "./icons.js";
 import { applyPlanStep, formatDurationLabel, localizeReason, shortId, summarizeInput } from "./logic.js";
 import { renderMarkdown } from "./markdown.js";
 import { initModelSetup } from "./model-setup.js";
@@ -283,8 +283,8 @@ const toggleToolsEl = $("#toggle-tools");
 const toolsBodyEl = $("#tools-body");
 const TOOLS_KEY = "altiora.tools";
 const TOOL_ICONS = {
-  openFile: "M2 4.5h4l1.5 1.5H14v7H2z M8 7.5v3M6.5 9h3",
-  folder: "M2 4.5h4l1.5 1.5H14v7H2z",
+  openFile: "M2 3.8h4l1.5 1.5H14v7H2z M8 6.8v3M6.5 8.3h3",
+  folder: "M2 3.8h4l1.5 1.5H14v7H2z",
   newTask: "M8 3v10M3 8h10",
   monitor: "M1.7 2.7h12.6v10.6H1.7z M9.8 2.7v10.6",
   skills: "M8 1.8l1.8 4 4.4.5-3.3 3 1 4.4L8 11.4l-3.9 2.3 1-4.4-3.3-3 4.4-.5z",
@@ -715,7 +715,7 @@ function renderEntries(container, entries, depth) {
     row.style.paddingLeft = `${6 + depth * 12}px`;
     const marker = document.createElement("span");
     marker.className = entry.type === "dir" ? "chevron" : "file-dot";
-    if (entry.type === "dir") marker.textContent = "▸";
+    if (entry.type === "dir") marker.append(chevronSvg("right"));
     const label = document.createElement("span");
     label.className = "tree-label";
     label.textContent = entry.name;
@@ -738,7 +738,7 @@ function renderEntries(container, entries, depth) {
         children.dataset.loaded = "1";
       }
       children.hidden = !children.hidden;
-      marker.textContent = children.hidden ? "▸" : "▾";
+      marker.replaceChildren(chevronSvg(children.hidden ? "right" : "down"));
     });
   }
 }
@@ -817,7 +817,7 @@ function startRun() {
   const spinner = document.createElement("span"); spinner.className = "spinner";
   const label = document.createElement("span"); label.className = "run-label"; label.textContent = t("run.running");
   const timer = document.createElement("span"); timer.className = "run-timer"; timer.textContent = formatDuration(0);
-  const chev = document.createElement("span"); chev.className = "chev"; chev.textContent = "▾";
+  const chev = document.createElement("span"); chev.className = "chev"; chev.append(chevronSvg("down"));
   head.append(spinner, label, timer, chev);
   const body = document.createElement("div"); body.className = "run-body";
   root.append(head, body); stream().append(root);
@@ -841,7 +841,7 @@ function runBody() { if (run === null) startRun(); return run.body; }
 function addReasoningBlock(open) {
   const d = document.createElement("details"); d.className = "think";
   const s = document.createElement("summary");
-  const chev = document.createElement("span"); chev.className = "chev"; chev.textContent = "▸";
+  const chev = document.createElement("span"); chev.className = "chev"; chev.append(chevronSvg("right"));
   const label = document.createElement("span"); label.textContent = t("think.thinking");
   s.append(chev, label);
   const body = document.createElement("div"); body.className = "think-body";
@@ -876,7 +876,7 @@ function addToolRow(name, input) {
   const d = document.createElement("details"); d.className = "tool-row running";
   const s = document.createElement("summary");
   const dot = document.createElement("span"); dot.className = "tool-dot";
-  const chev = document.createElement("span"); chev.className = "chev"; chev.textContent = "▸";
+  const chev = document.createElement("span"); chev.className = "chev"; chev.append(chevronSvg("right"));
   const label = document.createElement("span"); label.className = "tool-label";
   const verbKey = `verb.${name}`;
   const verb = document.createElement("b"); verb.textContent = STRINGS[lang][verbKey] ?? STRINGS.en[verbKey] ?? name;
@@ -1049,22 +1049,13 @@ function sessionRow(s, pinned, homePath = "") {
   if (pinned) b.classList.add("pinned");
   const ti = document.createElement("span"); ti.className = "session-title-text";
   ti.textContent = s.title || t("session.fallback", { id: shortId(s.id) });
-  const pin = document.createElement("span"); pin.className = "session-pin";
-  pin.setAttribute("role", "button");
-  pin.setAttribute("tabindex", "0");
-  pin.title = t(pinned ? "ws.unpin" : "ws.pin");
-  pin.textContent = "●";
-  pin.addEventListener("click", (e) => { e.stopPropagation(); togglePin(s.id); });
-  pin.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); togglePin(s.id); }
-  });
   const actions = document.createElement("span"); actions.className = "row-actions";
   const menuBtn = document.createElement("button");
   menuBtn.type = "button";
   menuBtn.className = "row-action session-menu";
   menuBtn.title = t("menu");
   menuBtn.setAttribute("aria-label", menuBtn.title);
-  menuBtn.textContent = "…";
+  menuBtn.append(menuDots());
   menuBtn.addEventListener("click", (e) => {
     e.stopPropagation();
     openMenu(menuBtn, [
@@ -1075,7 +1066,7 @@ function sessionRow(s, pinned, homePath = "") {
     ]);
   });
   actions.append(menuBtn);
-  b.append(ti, actions, pin);
+  b.append(ti, actions);
   b.addEventListener("click", () => void openSessionIn(homePath, s.id));
   b.addEventListener("keydown", (e) => {
     if (e.target !== b) return;
@@ -1268,11 +1259,11 @@ const MODE_ITEMS = [
   },
   {
     mode: "auto",
-    icon: "M9 2.4a6.6 6.6 0 1 0 0 13.2 6.6 6.6 0 0 0 0-13.2z M6 9.2l2 2 4-4.2",
+    icon: "M8 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12z M5.5 8.1l1.7 1.7 3.4-3.6",
   },
   {
     mode: "full",
-    icon: "M9 2.4a6.6 6.6 0 1 0 0 13.2 6.6 6.6 0 0 0 0-13.2z M9 5.6v4.2 M9 12.2v.4",
+    icon: "M8 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12z M8 4.6v4.2 M8 11.2v.4",
   },
 ];
 modeChipEl.addEventListener("click", () => {

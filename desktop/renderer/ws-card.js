@@ -1,3 +1,5 @@
+import { pinMark } from "./icons.js";
+
 const cardEl = document.getElementById("ws-card");
 let showTimer = 0;
 let hideTimer = 0;
@@ -51,7 +53,7 @@ function render(row, data, deps) {
   pin.className = "row-action";
   pin.title = deps.t(data.pinned ? "workspace.unpin" : "workspace.pin");
   pin.setAttribute("aria-label", pin.title);
-  pin.textContent = data.pinned ? "●" : "○";
+  pin.append(pinMark(data.pinned));
   pin.addEventListener("click", (e) => {
     e.stopPropagation();
     deps.onPin();

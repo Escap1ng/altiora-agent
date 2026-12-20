@@ -221,6 +221,7 @@ button { font: inherit; color: inherit; background: none; border: none; padding:
   display: flex; align-items: center; gap: 6px; min-width: 0;
   color: inherit; font: inherit; font-weight: 600; text-align: left;
 }
+.chev { display: inline-grid; place-items: center; }
 .side-head .chev { display: grid; place-items: center; color: var(--muted); transition: transform 140ms ease-out; }
 .side-section.collapsed .side-head .chev { transform: rotate(-90deg); }
 .side-section.collapsed .sessions-wrap { grid-template-rows: 0fr; opacity: 0; }
@@ -523,7 +524,7 @@ button { font: inherit; color: inherit; background: none; border: none; padding:
 }
 .chip.mode-select:hover { color: var(--ink); }
 .mode-select-ico { flex: none; }
-.mode-select-chev { font-size: 9px; color: var(--faint); }
+.mode-select-chev { display: grid; place-items: center; color: var(--faint); }
 .chip.mode-plan { color: var(--warning); border-color: color-mix(in srgb, var(--warning) 45%, var(--hairline)); }
 .chip.mode-unattended, .chip.mode-full { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, var(--hairline)); }
 .side-brand { display: flex; align-items: center; gap: 8px; padding: 2px 8px 6px; }
@@ -652,7 +653,7 @@ button { font: inherit; color: inherit; background: none; border: none; padding:
   padding: 5px 6px; border-radius: 8px; font-size: 13px; color: var(--ink);
 }
 .tree-row:hover { background: var(--hover); }
-.tree-row .chevron { color: var(--faint); width: 10px; flex: none; }
+.tree-row .chevron { color: var(--faint); width: 10px; flex: none; display: grid; place-items: center; }
 .tree-row .file-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--faint); margin: 0 3px; flex: none; }
 .tree-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
