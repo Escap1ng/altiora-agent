@@ -1,10 +1,23 @@
 # Altiora project plan
 
-Updated: 2026-12-19 (0.4.1 release; content reflects the 2026-12-07 feature revision). This document records the verified project state, the implementation log, the kernel design optimizations, the expanded roadmap (M9-M13) and the desktop frontend redesign. It replaces the roadmap table formerly kept only in the README.
+Updated: 2026-12-20 (0.4.2 release; content reflects the 2026-12-07 feature revision). This document records the verified project state, the implementation log, the kernel design optimizations, the expanded roadmap (M9-M13) and the desktop frontend redesign. It replaces the roadmap table formerly kept only in the README.
 
 ## 1. Verified state
 
-### Current (2026-12-19)
+### Current (2026-12-20)
+
+0.4.2 is a bug-fix release on top of 0.4.1 with no feature changes: desktop renderer icon geometry is re-centered so glyphs are no longer clipped, text-symbol icons (row menu, pin marks, disclosure chevrons, plus and close controls) are replaced with shared SVG marks, and the standalone pin dot button on session rows is removed (pin/unpin stays in the row menu).
+
+| Check | Result |
+|---|---|
+| `npm test` (root, unit + e2e) | 364/364 pass |
+| Desktop `npm test` | 44/44 pass |
+| `npm run lint`, `npm run typecheck`, `npm run build` | pass |
+| Desktop typecheck and `npm run test:ui` | pass |
+| `altiora-agent` on npm | 0.4.0 (0.4.2 not yet published) |
+| Git tag | `v0.4.2` on the release commit |
+
+### 2026-12-19
 
 0.4.1 is a maintenance release on top of 0.4.0 with no feature changes: runtime, IPC and renderer module splits, the desktop containment backslash fix, the CI consolidation and the structure pass.
 
@@ -62,6 +75,13 @@ M9 has a head start: the `mcpServers` config schema, cross-layer merge and valid
 6. **M10 was overloaded.** "Harness spec and library, skills, hooks, doctor, pointer-based compaction, input fingerprints" bundled six loosely related items in one milestone. Split into 10a (observability + skills) and 10b (spec, hooks, fingerprints), with pointer-based compaction deferred behind a measured need.
 
 ## 2. Implementation log
+
+### 2026-12-20 — 0.4.2 bug-fix release
+
+- Desktop icon geometry: ink bounding boxes were sampled and re-centered on the 8,8 viewBox center for the auto/full permission circles, workspace glyphs (folder, bell, pencil, coffee, moon), the work-mode layers icon, the shared folder paths and the theme moon so no glyph is clipped.
+- Desktop icon rendering: text glyphs were replaced with SVG primitives (`menuDots`, `pinMark`, `chevronSvg` in `desktop/renderer/icons.js`) for the row menu, pin marks, disclosure chevrons, workspace add button and template dialog close; `.chev`/`.chevron` gained explicit centering CSS.
+- Session rows: the standalone pin dot button is removed; pin/unpin stays in the row menu.
+- Verification: root `npm test` 364/364, desktop `npm test` 44/44, lint, typecheck, build, desktop typecheck and `npm run test:ui` pass locally on Windows.
 
 ### 2026-12-19 — 0.4.1 maintenance release
 
