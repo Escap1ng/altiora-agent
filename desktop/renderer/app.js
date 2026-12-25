@@ -63,6 +63,7 @@ const wsSortEl = $("#ws-sort");
 let sessionFilter = "";
 let sessionSort = "recent";
 const sessionTitleEl = $("#session-title");
+let workMode = "main";
 const workspacesToggleEl = $("#workspaces-toggle");
 const workspacesSectionEl = $("#workspaces-section");
 const workspacesProjectEl = $("#workspaces-project");
@@ -186,6 +187,7 @@ function applyI18n() {
   renderTools();
   renderAgents();
   renderPlanView();
+  syncHero();
   for (const chip of skillChipsEl.children) {
     const key = `verb.${chip.title}`;
     chip.textContent = STRINGS[lang][key] ?? STRINGS.en[key] ?? chip.title;
@@ -801,9 +803,9 @@ function restoreEmpty() {
   const hero = document.createElement("div"); hero.className = "home-hero";
   const mark = document.createElement("span"); mark.className = "home-mark"; mark.setAttribute("aria-hidden", "true");
   mark.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none"><rect width="24" height="24" rx="7" fill="url(#homeGradDyn)"/><path d="M13.1 17.2l3.8-5.8 3.9 5.8z" fill="#fff"/><path d="M4.2 17.2l6-10.3 6 10.3z" fill="#fff"/><defs><linearGradient id="homeGradDyn" x1="12" y1="0" x2="12" y2="24" gradientUnits="userSpaceOnUse"><stop stop-color="#16a36a"/><stop offset="1" stop-color="#0d7a4d"/></linearGradient></defs></svg>';
-  const slogan = document.createElement("h1"); slogan.className = "home-slogan"; slogan.textContent = t("home.slogan");
+  const slogan = document.createElement("h1"); slogan.className = "home-slogan"; slogan.textContent = t(`home.slogan.${workMode}`);
   hero.append(mark, slogan);
-  const sub = document.createElement("p"); sub.className = "home-sub"; sub.textContent = t("home.sub");
+  const sub = document.createElement("p"); sub.className = "home-sub"; sub.textContent = t(`home.sub.${workMode}`);
   empty.append(hero, sub);
   messagesEl.append(empty);
   setHome(true);
@@ -1300,6 +1302,15 @@ function applyWorkModeUI(mode) {
     b.setAttribute("aria-pressed", String(on));
   }
   envWorkModeEl.textContent = label;
+  workMode = mode;
+  document.documentElement.dataset.workMode = mode;
+  syncHero();
+}
+function syncHero() {
+  const slogan = document.querySelector(".home-slogan");
+  const sub = document.querySelector(".home-sub");
+  if (slogan !== null) slogan.textContent = t(`home.slogan.${workMode}`);
+  if (sub !== null) sub.textContent = t(`home.sub.${workMode}`);
 }
 async function setWorkMode(mode) {
   const r = await api.setWorkMode(mode);

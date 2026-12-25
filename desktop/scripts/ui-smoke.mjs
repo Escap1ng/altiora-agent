@@ -345,6 +345,16 @@ const PROBE = `(async () => {
   workModeButtons.find((b) => b.dataset.workMode === "research").click();
   await sleep(60);
   const workModeSwitched = workModeButtons.find((b) => b.dataset.workMode === "research").classList.contains("active");
+  const researchAccent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
+  const researchSlogan = document.querySelector(".home-slogan").textContent;
+  workModeButtons.find((b) => b.dataset.workMode === "modeling").click();
+  await sleep(60);
+  const modelingAccent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
+  const modelingSlogan = document.querySelector(".home-slogan").textContent;
+  workModeButtons.find((b) => b.dataset.workMode === "main").click();
+  await sleep(60);
+  const mainAccent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
+  const mainSlogan = document.querySelector(".home-slogan").textContent;
   const modeChipLabel = $("#mode-chip-label").textContent.trim();
   $("#mode-chip").click();
   await sleep(40);
@@ -652,6 +662,12 @@ const PROBE = `(async () => {
     workModeSegThree,
     workModeSegOneActive,
     workModeSwitched,
+    researchAccent,
+    researchSlogan,
+    modelingAccent,
+    modelingSlogan,
+    mainAccent,
+    mainSlogan,
     modeChipLabel,
     permMenuOpen,
     permMenuLabels,
@@ -803,6 +819,7 @@ void app.whenReady().then(async () => {
   });
   window.webContents.on("render-process-gone", (_event, details) => fail(`renderer gone: ${details.reason}`));
 
+  await window.webContents.session.clearStorageData({ storages: ["localstorage"] });
   try {
     await window.loadFile(join(root, "renderer", "index.html"));
   } catch (error) {
@@ -933,6 +950,12 @@ void app.whenReady().then(async () => {
   }
   if (result.frameBg !== result.sidebarBg) problems.push(`frameBg=${result.frameBg}`);
   if (result.accent.toLowerCase() !== (dark ? "#22c07e" : "#16a36a")) problems.push(`accent=${result.accent}`);
+  if (result.researchAccent !== (dark ? "#5b9bff" : "#2563eb")) problems.push(`researchAccent=${result.researchAccent}`);
+  if (result.modelingAccent !== (dark ? "#a78bfa" : "#6e56cf")) problems.push(`modelingAccent=${result.modelingAccent}`);
+  if (result.mainAccent !== (dark ? "#22c07e" : "#16a36a")) problems.push(`mainAccent=${result.mainAccent}`);
+  if (!String(result.researchSlogan).includes("科研助理")) problems.push(`researchSlogan=${result.researchSlogan}`);
+  if (!String(result.modelingSlogan).includes("建模助理")) problems.push(`modelingSlogan=${result.modelingSlogan}`);
+  if (!String(result.mainSlogan).includes("工作助理")) problems.push(`mainSlogan=${result.mainSlogan}`);
   if (result.canvas.toLowerCase() !== (dark ? "#17181a" : "#ffffff")) problems.push(`canvas=${result.canvas}`);
   if (result.sidebarBg !== (dark ? "rgb(42, 45, 49)" : "rgb(255, 255, 255)")) problems.push(`sidebarBg=${result.sidebarBg}`);
   if (result.composerBg !== (dark ? "rgb(35, 37, 41)" : "rgb(255, 255, 255)")) problems.push(`composerBg=${result.composerBg}`);
@@ -1142,6 +1165,23 @@ void app.whenReady().then(async () => {
       console.log(`ui-smoke: screenshot ${shotPath}`);
     } catch (error) {
       fail(`screenshot failed: ${error instanceof Error ? error.message : String(error)}`);
+      return;
+    }
+  }
+  if (process.env.ALTIORA_UI_SHOT_MODE !== undefined && process.env.ALTIORA_UI_SHOT_MODE_PATH !== undefined) {
+    try {
+      const mode = process.env.ALTIORA_UI_SHOT_MODE;
+      await window.webContents.executeJavaScript(
+        `document.querySelector('#work-mode-seg [data-work-mode="${mode}"]').click(); true`,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      const image = await window.webContents.capturePage();
+      const shot = process.env.ALTIORA_UI_SHOT_MODE_PATH;
+      const shotPath = isAbsolute(shot) ? shot : join(root, "..", shot);
+      await writeFile(shotPath, image.toPNG());
+      console.log(`ui-smoke: mode ${mode} screenshot ${shotPath}`);
+    } catch (error) {
+      fail(`mode screenshot failed: ${error instanceof Error ? error.message : String(error)}`);
       return;
     }
   }

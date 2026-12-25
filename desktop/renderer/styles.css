@@ -106,6 +106,29 @@
   color-scheme: dark;
 }
 
+html[data-work-mode="research"] {
+  --accent: #2563eb;
+  --accent-strong: #1d4ed8;
+  --accent-soft: #e8effc;
+}
+html[data-work-mode="modeling"] {
+  --accent: #6e56cf;
+  --accent-strong: #5b45b8;
+  --accent-soft: #efeafc;
+}
+html[data-theme="dark"][data-work-mode="research"] {
+  --accent: #5b9bff;
+  --accent-strong: #2563eb;
+  --accent-soft: rgba(91, 155, 255, 0.16);
+}
+html[data-theme="dark"][data-work-mode="modeling"] {
+  --accent: #a78bfa;
+  --accent-strong: #6e56cf;
+  --accent-soft: rgba(167, 139, 250, 0.16);
+}
+#homeGrad stop:first-child, #homeGradDyn stop:first-child { stop-color: var(--accent); }
+#homeGrad stop:last-child, #homeGradDyn stop:last-child { stop-color: var(--accent-strong); }
+
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 
