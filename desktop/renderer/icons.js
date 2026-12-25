@@ -45,18 +45,25 @@ export function pinMark(filled) {
   svg.setAttribute("height", "9");
   svg.setAttribute("viewBox", "0 0 10 10");
   svg.setAttribute("aria-hidden", "true");
-  const c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-  c.setAttribute("cx", "5");
-  c.setAttribute("cy", "5");
-  c.setAttribute("r", filled ? "3.4" : "3.1");
+  const body = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  body.setAttribute(
+    "d",
+    "M3.75 4.48a.83.83 0 0 1-.46.75l-.74.38a.83.83 0 0 0-.46.75v.31a.42.42 0 0 0 .42.42h5a.42.42 0 0 0 .42-.42v-.31a.83.83 0 0 0-.46-.75l-.74-.38a.83.83 0 0 1-.46-.75V2.5h.42a.83.83 0 0 0 0-1.67H3.33a.83.83 0 0 0 0 1.67h.42z",
+  );
   if (filled) {
-    c.setAttribute("fill", "currentColor");
+    body.setAttribute("fill", "currentColor");
   } else {
-    c.setAttribute("fill", "none");
-    c.setAttribute("stroke", "currentColor");
-    c.setAttribute("stroke-width", "1.3");
+    body.setAttribute("fill", "none");
+    body.setAttribute("stroke", "currentColor");
+    body.setAttribute("stroke-width", "1.1");
+    body.setAttribute("stroke-linejoin", "round");
   }
-  svg.append(c);
+  const needle = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  needle.setAttribute("d", "M5 7.1v2.1");
+  needle.setAttribute("stroke", "currentColor");
+  needle.setAttribute("stroke-width", "1.2");
+  needle.setAttribute("stroke-linecap", "round");
+  svg.append(body, needle);
   return svg;
 }
 

@@ -5,6 +5,7 @@ export function initSchedules(deps) {
   const schedulesEl = document.querySelector("#schedules");
   const schedListEl = document.querySelector("#sched-list");
   const schedCloseEl = document.querySelector("#sched-close");
+  const schedXEl = document.querySelector("#sched-x");
   const schedAddEl = document.querySelector("#sched-add");
   const schedNameEl = document.querySelector("#sched-name");
   const schedCronEl = document.querySelector("#sched-cron");
@@ -105,12 +106,14 @@ export function initSchedules(deps) {
     schedTplCronEl.value = tpl.cron;
     schedTplAllowEl.value = tpl.allow.join(", ");
     syncTemplateDialog();
+    schedulesEl.hidden = true;
     schedTplEl.hidden = false;
     schedTplCloseEl.focus();
   }
 
   function closeTemplateDialog() {
     schedTplEl.hidden = true;
+    schedulesEl.hidden = false;
     activeTemplate = null;
   }
 
@@ -182,6 +185,9 @@ export function initSchedules(deps) {
     schedCloseEl.focus();
   });
   schedCloseEl.addEventListener("click", () => {
+    schedulesEl.hidden = true;
+  });
+  schedXEl.addEventListener("click", () => {
     schedulesEl.hidden = true;
   });
   schedulesEl.addEventListener("click", (event) => {

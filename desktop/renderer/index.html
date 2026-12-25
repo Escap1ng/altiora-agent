@@ -91,9 +91,22 @@
 
           <div class="side-scroll">
             <div class="side-section" id="pinned-section" hidden>
-              <div class="side-head"><span data-i18n="ws.pinned">置顶</span></div>
-              <div class="sessions" id="pinned-workspaces"></div>
-              <div class="sessions" id="pinned"></div>
+              <div class="side-head">
+                <button type="button" class="side-head-toggle" id="pinned-toggle" aria-expanded="true">
+                  <span class="chev" aria-hidden="true">
+                    <svg width="10" height="10" viewBox="0 0 16 16" fill="none"><path d="M4 6l4 4 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                  </span>
+                  <span data-i18n="ws.pinned">置顶</span>
+                </button>
+              </div>
+              <div class="project" id="pinned-project">
+                <div class="sessions-wrap" id="pinned-wrap">
+                  <div class="pinned-lists">
+                    <div class="sessions" id="pinned-workspaces"></div>
+                    <div class="sessions" id="pinned"></div>
+                  </div>
+                </div>
+              </div>
             </div>
 
             <div class="side-section" id="workspaces-section">
@@ -300,6 +313,7 @@
                 <span class="env-label" data-i18n="monitor.workspace">工作区</span>
                 <span class="env-value" id="env-workspace">-</span>
               </div>
+              <div class="panel-subhead" id="used-tools-head" hidden><span data-i18n="monitor.toolsUsed">本次工具</span></div>
               <div class="skill-chips" id="skill-chips"></div>
             </div>
           </section>
@@ -554,7 +568,14 @@
 
     <div class="modal-backdrop" id="schedules" hidden>
       <div class="modal sched-modal">
-        <div class="modal-title" data-i18n="sched.title">自动化</div>
+        <div class="modal-title-row">
+          <div class="modal-title" data-i18n="sched.title">自动化</div>
+          <button type="button" class="icon-button" id="sched-x" data-i18n-aria="close" aria-label="关闭">
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+            </svg>
+          </button>
+        </div>
         <div class="sched-tabs" role="tablist">
           <button type="button" class="sched-tab active" id="sched-tab-list" role="tab" aria-selected="true" data-i18n="sched.tabs.list">自动化</button>
           <button type="button" class="sched-tab" id="sched-tab-tpl" role="tab" aria-selected="false" data-i18n="sched.tabs.templates">模板</button>

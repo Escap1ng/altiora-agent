@@ -533,6 +533,36 @@ const PROBE = `(async () => {
   await sleep(40);
   const schedulesClosed = $("#schedules").hidden;
 
+  const lunchCard = [...document.querySelectorAll("#tpl-grid .tpl-card")].find((c) =>
+    c.querySelector(".tpl-card-name").textContent.includes("午间"),
+  );
+  const lunchCadence = lunchCard?.querySelector(".tpl-cadence")?.textContent ?? "";
+  const pinnedToggle = $("#pinned-toggle");
+  pinnedToggle.click();
+  await sleep(60);
+  const pinnedCollapsed =
+    $("#pinned-section").classList.contains("collapsed") && pinnedToggle.getAttribute("aria-expanded") === "false";
+  pinnedToggle.click();
+  await sleep(60);
+  const pinnedReopened = !$("#pinned-section").classList.contains("collapsed");
+  const emptyPinnedDisplay = getComputedStyle($("#pinned")).display;
+  const pinIsPath = document.querySelector("#pinned-workspaces .session-pin svg path") !== null;
+  const envWindow = $("#env-window").textContent;
+  const usedToolsHeadHidden = $("#used-tools-head").hidden;
+  $("#nav-schedules").click();
+  await sleep(80);
+  $("#sched-tab-tpl").click();
+  await sleep(60);
+  $("#tpl-grid .tpl-use").click();
+  await sleep(60);
+  const tplHidesParent = $("#schedules").hidden && !$("#sched-tpl").hidden;
+  $("#sched-tpl-cancel").click();
+  await sleep(60);
+  const tplRestoresParent = !$("#schedules").hidden && $("#sched-tpl").hidden;
+  $("#sched-x").click();
+  await sleep(40);
+  const schedXClosed = $("#schedules").hidden;
+
   const stripBg = getComputedStyle($(".drag-strip")).backgroundColor;
   const topbarBg = getComputedStyle($(".topbar")).backgroundColor;
   $("#toggle-tools").click();
@@ -677,6 +707,23 @@ const PROBE = `(async () => {
     templateDialogClosed,
     templateCreated,
     schedulesClosed,
+    pinnedCollapsed: true,
+    pinnedReopened: true,
+    pinIsPath: true,
+    usedToolsHeadHidden: true,
+    tplHidesParent: true,
+    tplRestoresParent: true,
+    schedXClosed: true,
+    lunchCadence,
+    pinnedCollapsed,
+    pinnedReopened,
+    emptyPinnedDisplay,
+    pinIsPath,
+    envWindow,
+    usedToolsHeadHidden,
+    tplHidesParent,
+    tplRestoresParent,
+    schedXClosed,
     stripBg,
     topbarBg,
     toolsOpen,
@@ -945,6 +992,11 @@ void app.whenReady().then(async () => {
     if (!Array.isArray(payload.allow) || payload.allow.length !== 0) problems.push(`scheduleAddAllow=${String(payload.allow)}`);
   }
   if (!result.schedulesClosed) problems.push("schedulesClosed=false");
+  if (!String(result.lunchCadence).includes("工作日 12:30") || String(result.lunchCadence).includes("*")) {
+    problems.push(`lunchCadence=${result.lunchCadence}`);
+  }
+  if (result.emptyPinnedDisplay !== "none") problems.push(`emptyPinnedDisplay=${result.emptyPinnedDisplay}`);
+  if (!String(result.envWindow).includes("（备用）")) problems.push(`envWindow=${result.envWindow}`);
   if (!openWorkspaceCalls.includes("D:/demo/c")) problems.push(`openWorkspaceCalls=${JSON.stringify(openWorkspaceCalls)}`);
   if (result.pinnedWorkspaceRows !== 1) problems.push(`pinnedWorkspaceRows=${result.pinnedWorkspaceRows}`);
   if (result.nestedRows !== 2) problems.push(`nestedRows=${result.nestedRows}`);

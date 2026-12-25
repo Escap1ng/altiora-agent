@@ -29,6 +29,7 @@ const treeEl = $("#tree");
 const resultFilesEl = $("#result-files");
 const planBodyEl = $("#plan-body");
 const skillChipsEl = $("#skill-chips");
+const usedToolsHeadEl = $("#used-tools-head");
 const agentsBodyEl = $("#agents-body");
 const openFolderEl = $("#open-folder");
 const filesToggleEl = $("#files-toggle");
@@ -185,6 +186,10 @@ function applyI18n() {
   renderTools();
   renderAgents();
   renderPlanView();
+  for (const chip of skillChipsEl.children) {
+    const key = `verb.${chip.title}`;
+    chip.textContent = STRINGS[lang][key] ?? STRINGS.en[key] ?? chip.title;
+  }
   schedules?.applyI18n();
   for (const b of thinkBlocks) {
     if (b.details.open && b.text === "") b.label.textContent = t("think.thinking");
@@ -465,6 +470,7 @@ function bindSectionToggle(btn, section, project) {
   });
 }
 bindSectionToggle(workspacesToggleEl, workspacesSectionEl, workspacesProjectEl);
+bindSectionToggle($("#pinned-toggle"), pinnedSectionEl, $("#pinned-project"));
 function syncSearchControls() {
   const has = wsSearchInputEl.value !== "";
   wsSearchClearEl.hidden = !has;
@@ -682,12 +688,16 @@ function addUsedTool(name) {
   usedTools.add(name);
   const chip = document.createElement("span");
   chip.className = "skill-chip";
-  chip.textContent = name;
+  const key = `verb.${name}`;
+  chip.textContent = STRINGS[lang][key] ?? STRINGS.en[key] ?? name;
+  chip.title = name;
   skillChipsEl.append(chip);
+  usedToolsHeadEl.hidden = false;
 }
 function resetUsedTools() {
   usedTools.clear();
   skillChipsEl.replaceChildren();
+  usedToolsHeadEl.hidden = true;
 }
 
 /* ---------- file tree ---------- */
@@ -1381,10 +1391,10 @@ async function refreshState() {
   modelProvider = typeof s.provider === "string" ? s.provider : "";
   modelBaseUrl = typeof s.baseUrl === "string" ? s.baseUrl : "";
   modelChipEl.textContent = modelValue === "" ? t("model.unset") : modelValue;
-  modelChipEl.title = t("model.title", { n: s.contextWindow.toLocaleString(), source: s.contextWindowSource });
+  modelChipEl.title = t("model.title", { n: s.contextWindow.toLocaleString(), source: t(`ctx.source.${s.contextWindowSource}`) });
   envModelEl.textContent = modelValue === "" ? t("model.unset") : modelValue;
   envModelEl.title = modelValue;
-  envWindowEl.textContent = `${s.contextWindow.toLocaleString()} (${s.contextWindowSource})`;
+  envWindowEl.textContent = t("env.window", { n: s.contextWindow.toLocaleString(), source: t(`ctx.source.${s.contextWindowSource}`) });
   if (modelValue === "") {
     promptEl.disabled = true; sendEl.disabled = true;
     if (!setupNoticeShown) {
