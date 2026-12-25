@@ -233,6 +233,8 @@ const PROBE = `(async () => {
     accent: rootStyle.getPropertyValue("--accent").trim(),
     canvas: rootStyle.getPropertyValue("--canvas").trim(),
     answerSize,
+    cornerShape: getComputedStyle(document.querySelector(".workarea")).cornerShape,
+    wsCardAnim: getComputedStyle(document.querySelector(".ws-card")).animationName,
     harmony400: document.fonts.check('13px "HarmonyOS Sans SC"', '任务'),
     harmony500: document.fonts.check('500 13px "HarmonyOS Sans SC"', '任务'),
     harmony700: document.fonts.check('700 26px "HarmonyOS Sans SC"', 'Altiora 助理'),
@@ -284,6 +286,8 @@ const PROBE = `(async () => {
   document.dispatchEvent(new KeyboardEvent("keydown", { key: ",", ctrlKey: true, bubbles: true }));
   await sleep(40);
   const settingsOpen = !$("#settings").hidden;
+  const modalAnim = getComputedStyle(document.querySelector("#settings .modal")).animationName;
+  const scrimAnim = getComputedStyle($("#settings")).animationName;
   const memoryButtons = !!$("#memory-export") && !!$("#memory-import");
   const memoryHintPath = $("#memory-hint").textContent === "C:/smoke/AGENTS.md";
   $("#memory-export").click();
@@ -342,10 +346,13 @@ const PROBE = `(async () => {
   const workModeButtons = [...document.querySelectorAll("#work-mode-seg [data-work-mode]")];
   const workModeSegThree = workModeButtons.length === 3;
   const workModeSegOneActive = workModeButtons.filter((b) => b.classList.contains("active")).length === 1;
+  const segThumbMain = $("#work-mode-seg .seg-thumb").style.left;
   workModeButtons.find((b) => b.dataset.workMode === "research").click();
   await sleep(60);
   const workModeSwitched = workModeButtons.find((b) => b.dataset.workMode === "research").classList.contains("active");
   const researchAccent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
+  const segThumbResearch = $("#work-mode-seg .seg-thumb").style.left;
+  const segThumbWidth = $("#work-mode-seg .seg-thumb").style.width;
   const researchSlogan = document.querySelector(".home-slogan").textContent;
   workModeButtons.find((b) => b.dataset.workMode === "modeling").click();
   await sleep(60);
@@ -638,6 +645,11 @@ const PROBE = `(async () => {
     openToggleVisible,
     paneOpenClosesMonitor,
     settingsOpen,
+    modalAnim,
+    scrimAnim,
+    segThumbMain,
+    segThumbResearch,
+    segThumbWidth,
     settingsEscClosed,
     themeToggled,
     themeRestored,
@@ -858,6 +870,8 @@ void app.whenReady().then(async () => {
     harmony400: true,
     harmony500: true,
     harmony700: true,
+    cornerShape: "superellipse(2.5)",
+    wsCardAnim: "menu-in",
     pinned: true,
     actionsSingle: true,
     noTasksSection: true,
@@ -868,6 +882,8 @@ void app.whenReady().then(async () => {
     openToggleVisible: true,
     paneOpenClosesMonitor: true,
     settingsOpen: true,
+    modalAnim: "modal-in",
+    scrimAnim: "scrim-in",
     settingsEscClosed: true,
     themeToggled: true,
     themeRestored: true,
@@ -956,6 +972,8 @@ void app.whenReady().then(async () => {
   if (!String(result.researchSlogan).includes("科研助理")) problems.push(`researchSlogan=${result.researchSlogan}`);
   if (!String(result.modelingSlogan).includes("建模助理")) problems.push(`modelingSlogan=${result.modelingSlogan}`);
   if (!String(result.mainSlogan).includes("工作助理")) problems.push(`mainSlogan=${result.mainSlogan}`);
+  if (result.segThumbMain === result.segThumbResearch) problems.push(`segThumbDidNotMove=${result.segThumbMain}`);
+  if (!(Number.parseFloat(result.segThumbWidth) > 0)) problems.push(`segThumbWidth=${result.segThumbWidth}`);
   if (result.canvas.toLowerCase() !== (dark ? "#17181a" : "#ffffff")) problems.push(`canvas=${result.canvas}`);
   if (result.sidebarBg !== (dark ? "rgb(42, 45, 49)" : "rgb(255, 255, 255)")) problems.push(`sidebarBg=${result.sidebarBg}`);
   if (result.composerBg !== (dark ? "rgb(35, 37, 41)" : "rgb(255, 255, 255)")) problems.push(`composerBg=${result.composerBg}`);
@@ -1165,6 +1183,26 @@ void app.whenReady().then(async () => {
       console.log(`ui-smoke: screenshot ${shotPath}`);
     } catch (error) {
       fail(`screenshot failed: ${error instanceof Error ? error.message : String(error)}`);
+      return;
+    }
+  }
+  if (process.env.ALTIORA_UI_SHOT_SETTINGS !== undefined) {
+    try {
+      await window.webContents.executeJavaScript(
+        `document.dispatchEvent(new KeyboardEvent("keydown", { key: ",", ctrlKey: true, bubbles: true })); true`,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const image = await window.webContents.capturePage();
+      const shot = process.env.ALTIORA_UI_SHOT_SETTINGS;
+      const shotPath = isAbsolute(shot) ? shot : join(root, "..", shot);
+      await writeFile(shotPath, image.toPNG());
+      console.log(`ui-smoke: settings screenshot ${shotPath}`);
+      await window.webContents.executeJavaScript(
+        `document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); true`,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 80));
+    } catch (error) {
+      fail(`settings screenshot failed: ${error instanceof Error ? error.message : String(error)}`);
       return;
     }
   }

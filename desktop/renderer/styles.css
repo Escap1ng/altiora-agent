@@ -129,6 +129,9 @@ html[data-theme="dark"][data-work-mode="modeling"] {
 #homeGrad stop:first-child, #homeGradDyn stop:first-child { stop-color: var(--accent); }
 #homeGrad stop:last-child, #homeGradDyn stop:last-child { stop-color: var(--accent-strong); }
 
+/* CSS superellipse(k) maps to superellipse exponent n = 2k; k=2.5 gives the n=5 continuous corner */
+.modal, .workarea, .composer-card, .ws-card, .ctx-menu, .tpl-card { corner-shape: superellipse(2.5); }
+
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 
@@ -203,13 +206,15 @@ button { font: inherit; color: inherit; background: none; border: none; padding:
 }
 .new-task-btn svg, .side-nav-row svg { width: 15px; height: 15px; flex: none; }
 .new-task-btn:hover, .side-nav-row:hover { background: var(--sidebar-hover); color: var(--ink); }
+.new-task-btn:active, .side-nav-row:active { background: var(--sidebar-active); }
 
 .icon-button {
   width: 32px; height: 32px; border-radius: var(--radius-sm);
   display: grid; place-items: center; color: var(--icon);
-  transition: background 120ms ease-out, color 120ms ease-out;
+  transition: background 120ms ease-out, color 120ms ease-out, transform 120ms ease-out;
 }
 .icon-button:hover { background: var(--hover); color: var(--ink); }
+.icon-button:active { transform: scale(0.94); }
 .icon-button.active { background: var(--hover); color: var(--ink); }
 .icon-button svg { width: 17px; height: 17px; }
 .icon-button.tiny { width: 28px; height: 28px; border-radius: var(--radius-sm); }
@@ -218,9 +223,19 @@ button { font: inherit; color: inherit; background: none; border: none; padding:
 .mode-tab {
   flex: 1; padding: 5px 0; border-radius: var(--radius-sm);
   color: var(--muted); font-size: 12.5px; font-weight: 550;
-  transition: background 140ms ease-out, color 140ms ease-out, box-shadow 140ms ease-out;
+  position: relative; z-index: 1;
+  transition: background 140ms ease-out, color 140ms ease-out, box-shadow 140ms ease-out, transform 120ms ease-out;
 }
+.mode-tab:active { transform: scale(0.97); }
 .mode-tab.active { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-soft); }
+.seg { position: relative; }
+.seg-thumb {
+  position: absolute; top: 3px; bottom: 3px; left: 3px; width: 0;
+  background: var(--surface); border-radius: var(--radius-sm); box-shadow: var(--shadow-soft);
+  transition: left 220ms cubic-bezier(0.22, 0.8, 0.36, 1), width 220ms cubic-bezier(0.22, 0.8, 0.36, 1);
+  pointer-events: none;
+}
+.seg .mode-tab.active { background: transparent; box-shadow: none; }
 
 .ws-search { padding: 2px 2px 10px; animation: search-in 160ms ease-out; }
 @keyframes search-in {
@@ -266,6 +281,7 @@ button { font: inherit; color: inherit; background: none; border: none; padding:
   display: flex; align-items: center; gap: 6px; min-width: 0;
   color: inherit; font: inherit; font-weight: 600; text-align: left;
 }
+.side-head-toggle:active { opacity: 0.8; }
 .chev { display: inline-grid; place-items: center; }
 .side-head .chev { display: grid; place-items: center; color: var(--muted); transition: transform 140ms ease-out; }
 .side-section.collapsed .side-head .chev { transform: rotate(-90deg); }
@@ -320,6 +336,7 @@ button { font: inherit; color: inherit; background: none; border: none; padding:
   position: relative; transition: background 120ms ease-out;
 }
 .session-item:hover { background: var(--sidebar-hover); }
+.session-item:active { background: var(--sidebar-active); }
 .session-item.active { background: var(--sidebar-active); }
 .session-title-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; font-size: var(--text-sm); flex: 1; }
 .session-item.current { background: transparent; }
@@ -339,8 +356,10 @@ button { font: inherit; color: inherit; background: none; border: none; padding:
 .row-action {
   width: 24px; height: 24px; border-radius: var(--radius-sm);
   display: grid; place-items: center; color: var(--icon); font-size: 13.5px;
+  transition: background 120ms ease-out, color 120ms ease-out, transform 120ms ease-out;
 }
 .row-action:hover { background: var(--hover); color: var(--ink); }
+.row-action:active { transform: scale(0.94); }
 .session-rename-input {
   flex: 1; min-width: 0; border: 1px solid var(--accent); border-radius: var(--radius-sm);
   background: var(--surface); color: var(--ink); font-size: var(--text-sm);
@@ -529,7 +548,9 @@ button { font: inherit; color: inherit; background: none; border: none; padding:
   align-self: center; color: var(--muted); font-size: 11.5px; border: 1px solid transparent;
   background: var(--surface-2); border-radius: var(--radius-full); padding: 3px 12px; max-width: 90%;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  animation: notice-in 160ms ease-out;
 }
+@keyframes notice-in { from { opacity: 0; transform: translateY(4px); } }
 .notice.error { color: var(--danger); border-color: var(--danger); }
 
 /* ---------- composer ---------- */
@@ -735,6 +756,10 @@ button { font: inherit; color: inherit; background: none; border: none; padding:
 
 .modal-backdrop { position: fixed; inset: 0; background: var(--scrim); display: grid; place-items: center; z-index: 40; }
 .modal-backdrop[hidden] { display: none; }
+.modal-backdrop:not([hidden]) { animation: scrim-in 160ms ease-out; }
+.modal-backdrop:not([hidden]) > .modal { animation: modal-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes scrim-in { from { opacity: 0; } }
+@keyframes modal-in { from { opacity: 0; transform: translateY(10px) scale(0.98); } }
 .modal {
   width: min(560px, calc(100vw - 48px)); max-height: min(72vh, 640px);
   background: var(--surface); border-radius: var(--radius-lg); box-shadow: var(--shadow);
@@ -834,6 +859,7 @@ button { font: inherit; color: inherit; background: none; border: none; padding:
 }
 .tpl-cadence svg { flex: none; }
 .tpl-use { flex: none; padding: 3px 2px; color: var(--accent); font-size: 12px; font-weight: 600; }
+.tpl-use:active { opacity: 0.65; }
 .tpl-use:hover { text-decoration: underline; }
 .sched-list { display: flex; flex-direction: column; gap: 8px; max-height: 300px; overflow-y: auto; }
 .sched-row {
@@ -939,6 +965,7 @@ button { font: inherit; color: inherit; background: none; border: none; padding:
   box-shadow: var(--shadow-menu), inset 0 0 0 1px var(--card-edge);
   display: flex; flex-direction: column; gap: 6px;
   font-size: var(--text-sm); color: var(--muted);
+  animation: menu-in 120ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .ws-card-head { display: flex; align-items: center; gap: 7px; }
 .ws-card-name { flex: 1; min-width: 0; color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }

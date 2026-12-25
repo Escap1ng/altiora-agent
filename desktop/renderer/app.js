@@ -105,6 +105,7 @@ const actions = {
     applyI18n();
     memoryHintEl.textContent = memoryFilePath;
     settingsEl.hidden = false;
+    syncSegThumbs();
     settingsCloseEl.focus();
   },
 };
@@ -188,6 +189,7 @@ function applyI18n() {
   renderAgents();
   renderPlanView();
   syncHero();
+  syncSegThumbs();
   for (const chip of skillChipsEl.children) {
     const key = `verb.${chip.title}`;
     chip.textContent = STRINGS[lang][key] ?? STRINGS.en[key] ?? chip.title;
@@ -216,15 +218,41 @@ function applyTheme(theme) {
   localStorage.setItem(THEME_KEY, theme);
   void api.setTitlebarTheme(theme);
   for (const tab of themeSegTabs) tab.classList.toggle("active", tab.dataset.themeChoice === theme);
+  syncSegThumbs();
 }
 function applyFont(font) {
   const choice = font === "serif" ? "serif" : "sans";
   document.documentElement.dataset.font = choice;
   localStorage.setItem(FONT_KEY, choice);
   for (const tab of fontSegTabs) tab.classList.toggle("active", tab.dataset.fontChoice === choice);
+  syncSegThumbs();
 }
+const segEls = [$("#work-mode-seg"), $("#theme-seg"), $("#font-seg")];
+for (const seg of segEls) {
+  const thumb = document.createElement("span");
+  thumb.className = "seg-thumb";
+  thumb.style.transition = "none";
+  seg.prepend(thumb);
+}
+function syncSegThumbs() {
+  for (const seg of segEls) {
+    const thumb = seg.querySelector(".seg-thumb");
+    const active = seg.querySelector(".mode-tab.active");
+    if (thumb === null || active === null) continue;
+    thumb.style.left = `${active.offsetLeft}px`;
+    thumb.style.width = `${active.offsetWidth}px`;
+  }
+}
+syncSegThumbs();
+window.addEventListener("resize", syncSegThumbs);
+void document.fonts.ready.then(syncSegThumbs);
 applyTheme(localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light");
 applyFont(localStorage.getItem(FONT_KEY) === "sans" ? "sans" : "serif");
+for (const seg of segEls) {
+  const thumb = seg.querySelector(".seg-thumb");
+  void thumb.offsetWidth;
+  thumb.style.transition = "";
+}
 toggleThemeEl.addEventListener("click", () => {
   applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
 });
@@ -1305,6 +1333,7 @@ function applyWorkModeUI(mode) {
   workMode = mode;
   document.documentElement.dataset.workMode = mode;
   syncHero();
+  syncSegThumbs();
 }
 function syncHero() {
   const slogan = document.querySelector(".home-slogan");
