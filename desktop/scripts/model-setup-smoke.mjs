@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import net from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,7 +17,13 @@ await writeFile(
   JSON.stringify({ mcpServers: { demo: { command: "node", args: ["-e", "process.exit(1)"] } } }),
 );
 
-const port = 9333;
+const port = await new Promise((resolve) => {
+  const server = net.createServer();
+  server.listen(0, "127.0.0.1", () => {
+    const assigned = server.address().port;
+    server.close(() => resolve(assigned));
+  });
+});
 const child = spawn(electron, [root, `--remote-debugging-port=${port}`], {
   env: {
     ...process.env,
@@ -92,6 +99,16 @@ for (let attempt = 0; attempt < 90 && !ready; attempt += 1) {
   if (!ready) await sleep(500);
 }
 if (!ready) fail(`agent service never became ready: ${JSON.stringify(lastState)}`);
+let startupUi;
+for (let attempt = 0; attempt < 20; attempt += 1) {
+  startupUi = await evaluate(
+    '(() => ({ setupHidden: document.getElementById("model-setup").hidden, promptDisabled: document.getElementById("prompt").disabled }))()',
+  );
+  if (startupUi?.promptDisabled === true) break;
+  await sleep(250);
+}
+if (startupUi?.setupHidden !== true) fail("model setup card auto-opened on launch");
+if (startupUi?.promptDisabled !== true) fail("composer not disabled without a model");
 const catalog = await evaluate("window.altiora.modelPresets()");
 const presetIds = Array.isArray(catalog?.presets) ? catalog.presets.map((preset) => preset.id) : [];
 const expectedIds = [

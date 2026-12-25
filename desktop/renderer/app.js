@@ -1137,7 +1137,6 @@ deleteConfirmBtnEl.addEventListener("click", async () => {
 });
 
 let lastCurrentList = [];
-let setupNoticeShown = false;
 async function refreshSessions() {
   const sessions = await api.sessions();
   pinnedEl.replaceChildren();
@@ -1397,10 +1396,6 @@ async function refreshState() {
   envWindowEl.textContent = t("env.window", { n: s.contextWindow.toLocaleString(), source: t(`ctx.source.${s.contextWindowSource}`) });
   if (modelValue === "") {
     promptEl.disabled = true; sendEl.disabled = true;
-    if (!setupNoticeShown) {
-      setupNoticeShown = true;
-      void modelSetup.open();
-    }
   }
   envPermissionEl.textContent = t(`mode.${s.permissionMode}`);
   const storedWorkMode = localStorage.getItem(WORK_MODE_KEY);
@@ -1417,7 +1412,7 @@ async function refreshState() {
   composerWsNameEl.textContent = workspaceName === undefined || workspaceName === "" ? t("composer.noWorkspace") : workspaceName;
   composerWsEl.title = s.workspace;
   applyModeUI(s.permissionMode);
-  promptEl.disabled = false; sendEl.disabled = false;
+  if (modelValue !== "" && !busy) { promptEl.disabled = false; sendEl.disabled = false; }
   void refreshGit();
   await refreshSessions();
 }
@@ -1605,7 +1600,6 @@ modelSetup = initModelSetup({
   currentModel: () => ({ model: modelValue, provider: modelProvider, baseUrl: modelBaseUrl }),
   notify: (text, kind) => addNotice(text, kind),
   onApplied: async (state) => {
-    setupNoticeShown = true;
     await refreshState();
     promptEl.disabled = false;
     sendEl.disabled = false;
